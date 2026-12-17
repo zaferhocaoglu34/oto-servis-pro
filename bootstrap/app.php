@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([
         __DIR__.'/../app/Modules/Platform/Console',
+        __DIR__.'/../app/Modules/Tenancy/Console',
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
