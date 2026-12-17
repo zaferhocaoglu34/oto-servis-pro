@@ -1,0 +1,25 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+
+:root {
+    --osp-sidebar-width: 240px;
+}
+
+body {
+    background-color: #f4f6f9;
+}
+
+.osp-auth-card {
+    max-width: 420px;
+}
+
+.osp-sidebar {
+    width: var(--osp-sidebar-width);
+    min-height: 100vh;
+}
+
+@media (max-width: 991.98px) {
+    .osp-sidebar {
+        width: 100%;
+        min-height: auto;
+    }
+}

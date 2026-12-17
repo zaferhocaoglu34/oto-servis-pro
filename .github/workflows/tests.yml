@@ -1,0 +1,71 @@
+name: Testler
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    name: PHP 8.3 · MySQL 8.4
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: oto_servis_master_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: root
+
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: PHP kurulumu
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, pdo_mysql, redis, sodium, bcmath
+          coverage: none
+
+      - name: Composer bağımlılıkları
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Ortam dosyası
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Kod standardı (Pint)
+        run: vendor/bin/pint --test
+
+      - name: Migration kurulum ve geri alma testi
+        env:
+          DB_DATABASE: oto_servis_master_test
+        run: |
+          php artisan migrate --force
+          php artisan db:seed --force
+          php artisan db:seed --force
+          php artisan migrate:rollback --force
+          php artisan migrate --force
+
+      - name: Testler
+        run: php artisan test
