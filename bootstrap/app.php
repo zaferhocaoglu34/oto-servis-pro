@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Platform\Http\Middleware\AuthenticatePlatformAdmin;
+use App\Modules\Provisioning\Http\Middleware\EnsureRegistrationEnabled;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,10 +23,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withCommands([
         __DIR__.'/../app/Modules/Platform/Console',
         __DIR__.'/../app/Modules/Tenancy/Console',
+        __DIR__.'/../app/Modules/Provisioning/Console',
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'admin.auth' => AuthenticatePlatformAdmin::class,
+            'registration.enabled' => EnsureRegistrationEnabled::class,
         ]);
 
         // Oturum açmış admin giriş sayfasına gelirse panele yönlendirilir.

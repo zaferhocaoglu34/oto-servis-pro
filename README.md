@@ -25,10 +25,18 @@ app/Modules/
     Queue/             Kuyruk işlerine işletme kimliğini taşır
     Console/           tenant:migrate, tenant:reset
   Core/                İşletme çekirdeği: şube, personel, rol/izin, ayar, sayaç, günlük, belge
+  Provisioning/        İşletme kurulum otomasyonu (Aşama 3)
+    TenantProvisioner.php  9 adımlı kurulum hattı (start / run / resume / markFailed)
+    Jobs/              ProvisionTenantJob (yeniden denemeli kuyruk işi)
+    Support/           Veritabanı oluşturucu, sunucu seçici, kurulum kilidi, sahip daveti, kayıt servisi, Turnstile
+    Http/              Süper admin işletme ekranları, self-service kayıt, davet kabul sayfası
+    Mail/              Hazır/davet, doğrulama kodu ve kurulum hatası e-postaları
+    Console/           platform:add-database-server, platform:expire-registrations
 database/migrations/        Master migration'ları
 database/migrations/tenant/ İşletme veritabanı migration'ları (44 tablo)
-database/seeders/Tenant/    Yeni işletmenin başlangıç verileri (roller, izinler, ayarlar, birimler)
+database/seeders/Tenant/    Yeni işletmenin başlangıç verileri (roller, izinler, ayarlar, birimler, şube, depo, kasa, markalar)
 routes/admin.php       Süper admin rotaları (admin alt alan adı)
+routes/web.php         Ana alan adı (self-service kayıt) ve işletme alt alan adı (davet) rotaları
 config/platform.php    Alan adı, ayrılmış alt alan adları, admin giriş kuralları
 docker/                Yerel geliştirme için PHP ve Nginx ayarları
 ```
@@ -60,6 +68,14 @@ docker compose exec app php artisan platform:create-admin info@ornek.com --name=
 
 Panel: http://admin.otoservispro.test/login. İlk girişte iki adımlı doğrulama kurulumu zorunludur.
 
+İşletme veritabanlarını barındıracak MySQL sunucusunu ekleyin (kurulum hesabının parolası sorulur ve bağlantı denenir):
+
+```bash
+docker compose exec app php artisan platform:add-database-server db-01 --host=mysql --username=root
+```
+
+Kurulum ve e-postalar kuyrukta çalışır: `php artisan queue:work` ve zamanlanmış görevler için `php artisan schedule:work` çalışıyor olmalıdır. Geliştirmede e-postalar Mailpit'te görünür.
+
 ## Testler
 
 Testler gerçek bir MySQL veritabanında çalışır (`oto_servis_master_test`).
@@ -71,7 +87,7 @@ docker compose exec app vendor/bin/pint --test
 docker compose exec app vendor/bin/phpstan analyse --memory-limit=1G
 ```
 
-İşletme testleri her test için geçici `servis_test_*` veritabanları ve kısıtlı MySQL kullanıcıları açar ve test bitince siler; bu yüzden test veritabanı kullanıcısının `CREATE DATABASE` ve `CREATE USER` yetkisi olmalıdır.
+İşletme testleri her test için geçici `servis_test_*` veritabanları ve kısıtlı MySQL kullanıcıları açar ve test bitince siler; bu yüzden test veritabanı kullanıcısının `CREATE DATABASE` ve `CREATE USER` yetkisi olmalıdır. Kurulum testleri gerçek kurulum hattını `tservis_NNNNNN` / `tts_NNNNNN` önekiyle çalıştırır (phpunit.xml); geliştirmedeki `servis_*` veritabanlarına dokunmaz.
 
 GitHub Actions her Pull Request'te kod standardını, statik analizi, migration kurulum/geri alma döngüsünü ve testleri çalıştırır.
 
@@ -87,7 +103,22 @@ php artisan tenant:migrate T000001 T000002   # bekleyen işletme migration'ları
 php artisan tenant:reset T000001             # tüm tabloları geri alır (canlıda çalışmaz)
 ```
 
-Veritabanı ve kullanıcının oluşturulması ile başlangıç verilerinin yüklenmesi Aşama 3'teki kurulum otomasyonunun işidir.
+```bash
+php artisan tenant:migrate --all --chunk=50  # aktif/askıda/iptal tüm işletmeler; hatalıları sonda listeler
+```
+
+## İşletme kurulumu (Aşama 3)
+
+İşletme iki yoldan açılır: Süper Admin panelindeki **İşletmeler → Yeni işletme** formu ya da ana alan adındaki self-service kayıt (`/kayit`, varsayılan kapalı, `REGISTRATION_ENABLED=true` ile açılır; e-posta kodu ve Cloudflare Turnstile ile korunur).
+
+Kurulum 9 adımdır ve her adımın durumu `tenant_provisioning_steps` tablosunda tutulur:
+
+1. İşletme kaydı · 2. Kimlik ve veritabanı adı · 3. Veritabanı ve kullanıcı · 4. Şifreli bağlantı bilgisi · 5. Migration · 6. İlk yönetici · 7. Varsayılan veriler · 8. Deneme aboneliği · 9. Aktifleştirme ve hoş geldin e-postası
+
+- 1–2 tek transaction'da çalışır; 3–9 kuyrukta, işletme bazında MySQL kilidi altında çalışır.
+- Her adım tekrar çalıştırılabilir: kesilen kurulum kaldığı adımdan devam eder, kayıt tekrarlanmaz.
+- Hata olursa 1, 5 ve 15 dakika sonra otomatik yeniden denenir; denemeler biterse işletme "kurulum hatalı" olur ve süper adminlere e-posta gider. Panelde **Kaldığı yerden devam et** düğmesi vardır.
+- İşletme sahibi parolasını e-postadaki tek kullanımlık, 48 saat geçerli bağlantıyla kendisi belirler; süper admin parolayı görmez.
 
 ## Temel kurallar
 

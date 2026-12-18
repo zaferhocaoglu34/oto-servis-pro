@@ -58,31 +58,37 @@ class Tenant extends MasterModel
         ];
     }
 
+    /** @return HasOne<TenantDatabaseConnection, $this> */
     public function databaseConnection(): HasOne
     {
         return $this->hasOne(TenantDatabaseConnection::class);
     }
 
+    /** @return HasMany<TenantProvisioningStep, $this> */
     public function provisioningSteps(): HasMany
     {
         return $this->hasMany(TenantProvisioningStep::class)->orderBy('sequence');
     }
 
+    /** @return HasMany<UserTenantMembership, $this> */
     public function memberships(): HasMany
     {
         return $this->hasMany(UserTenantMembership::class);
     }
 
+    /** @return HasMany<Subscription, $this> */
     public function subscriptions(): HasMany
     {
         return $this->hasMany(Subscription::class);
     }
 
+    /** @return BelongsTo<RegistrationRequest, $this> */
     public function registrationRequest(): BelongsTo
     {
         return $this->belongsTo(RegistrationRequest::class);
     }
 
+    /** @return BelongsTo<PlatformAdmin, $this> */
     public function createdByAdmin(): BelongsTo
     {
         return $this->belongsTo(PlatformAdmin::class, 'created_by_admin_id');

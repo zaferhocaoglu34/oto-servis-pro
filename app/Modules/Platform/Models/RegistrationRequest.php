@@ -28,6 +28,8 @@ class RegistrationRequest extends MasterModel
         'plan_id',
         'billing_cycle',
         'email_code_hash',
+        'email_code_expires_at',
+        'verification_attempts',
         'phone_code_hash',
         'email_verified_at',
         'phone_verified_at',
@@ -51,6 +53,8 @@ class RegistrationRequest extends MasterModel
             'business_type' => BusinessType::class,
             'billing_cycle' => BillingCycle::class,
             'status' => RegistrationStatus::class,
+            'email_code_expires_at' => 'datetime',
+            'verification_attempts' => 'integer',
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'terms_accepted_at' => 'datetime',
@@ -59,11 +63,13 @@ class RegistrationRequest extends MasterModel
         ];
     }
 
+    /** @return BelongsTo<Tenant, $this> */
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
+    /** @return BelongsTo<SubscriptionPlan, $this> */
     public function plan(): BelongsTo
     {
         return $this->belongsTo(SubscriptionPlan::class, 'plan_id');

@@ -3,6 +3,8 @@
 use App\Modules\Platform\Http\Controllers\Admin\AdminLoginController;
 use App\Modules\Platform\Http\Controllers\Admin\DashboardController;
 use App\Modules\Platform\Http\Controllers\Admin\TwoFactorController;
+use App\Modules\Provisioning\Http\Controllers\Admin\RegistrationRequestController;
+use App\Modules\Provisioning\Http\Controllers\Admin\TenantController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -28,4 +30,13 @@ Route::middleware('guest:admin')->group(function (): void {
 Route::middleware('admin.auth')->group(function (): void {
     Route::get('/', DashboardController::class)->name('dashboard');
     Route::post('/logout', [AdminLoginController::class, 'destroy'])->name('logout');
+
+    Route::get('/isletmeler', [TenantController::class, 'index'])->name('tenants.index');
+    Route::get('/isletmeler/yeni', [TenantController::class, 'create'])->name('tenants.create');
+    Route::post('/isletmeler', [TenantController::class, 'store'])->name('tenants.store');
+    Route::get('/isletmeler/{tenant}', [TenantController::class, 'show'])->name('tenants.show');
+    Route::post('/isletmeler/{tenant}/kuruluma-devam', [TenantController::class, 'resume'])->name('tenants.resume');
+    Route::post('/isletmeler/{tenant}/daveti-yeniden-gonder', [TenantController::class, 'resendInvitation'])->name('tenants.resend-invitation');
+
+    Route::get('/kayit-talepleri', [RegistrationRequestController::class, 'index'])->name('registrations.index');
 });
