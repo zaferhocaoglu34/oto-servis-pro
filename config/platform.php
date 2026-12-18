@@ -18,6 +18,41 @@ return [
         'support', 'status', 'static', 'cdn', 'assets', 'webhooks', 'takip',
     ],
 
+    'tenant_database' => [
+        // İşletme veritabanı ve kullanıcı adı önekleri: servis_000001 / ts_000001. Testler, geliştirme
+        // veritabanlarıyla çakışmamak için farklı önek kullanır (phpunit.xml).
+        'database_prefix' => env('TENANT_DB_PREFIX', 'servis_'),
+        'user_prefix' => env('TENANT_DB_USER_PREFIX', 'ts_'),
+        // İşletme veritabanı kullanıcısının bağlanabileceği istemci adresi (MySQL kullanıcı "host" kısmı).
+        // Canlıda uygulama sunucularının iç ağ adresiyle daraltılmalıdır, örn. 10.0.0.%.
+        'user_host' => env('TENANT_DB_USER_HOST', '%'),
+    ],
+
+    'provisioning' => [
+        // Başarısız kurulum adımı bu aralıklarla (saniye) otomatik yeniden denenir.
+        'retry_backoff' => [60, 300, 900],
+        // İşletme sahibine gönderilen davet bağlantısının geçerlilik süresi (saat).
+        'invitation_ttl_hours' => 48,
+    ],
+
+    'registration' => [
+        // Self-service kayıt formu varsayılan olarak kapalıdır; süper admin oluşturma her zaman açıktır.
+        'enabled' => (bool) env('REGISTRATION_ENABLED', false),
+        // Doğrulanmamış kayıt talepleri bu süre sonunda "süresi doldu" olur (saat).
+        'request_ttl_hours' => 48,
+        // Self-service kayıt: e-posta doğrulama kodunun geçerlilik süresi ve deneme hakkı.
+        'code_ttl_minutes' => 15,
+        'max_code_attempts' => 5,
+        // IP başına saatte en fazla kayıt talebi.
+        'max_requests_per_hour' => 5,
+    ],
+
+    // Cloudflare Turnstile (captcha). Gizli anahtar tanımlı değilse doğrulama atlanır (geliştirme).
+    'turnstile' => [
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+    ],
+
     'admin_auth' => [
         // Bu kadar hatalı denemeden sonra hesap geçici olarak kilitlenir.
         'max_attempts' => (int) env('ADMIN_MAX_LOGIN_ATTEMPTS', 5),

@@ -13,7 +13,9 @@
         <div class="fw-semibold mb-4">{{ config('app.name') }}<span class="d-block small text-white-50">Süper Admin</span></div>
         <ul class="nav nav-pills flex-column gap-1">
             <li class="nav-item"><a class="nav-link text-white {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}" href="{{ route('admin.dashboard') }}">Genel bakış</a></li>
-            {{-- İşletmeler, Abonelik, Destek ve Sistem menüleri ilgili aşamalarda eklenecek. --}}
+            <li class="nav-item"><a class="nav-link text-white {{ request()->routeIs('admin.tenants.*') ? 'active' : '' }}" href="{{ route('admin.tenants.index') }}">İşletmeler</a></li>
+            <li class="nav-item"><a class="nav-link text-white {{ request()->routeIs('admin.registrations.*') ? 'active' : '' }}" href="{{ route('admin.registrations.index') }}">Kayıt talepleri</a></li>
+            {{-- Abonelik, Destek ve Sistem menüleri ilgili aşamalarda eklenecek. --}}
         </ul>
     </nav>
     <div class="flex-grow-1">
@@ -26,6 +28,12 @@
             </form>
         </header>
         <main class="p-4">
+            @if (session('status'))
+                <div class="alert alert-success" role="status">{{ session('status') }}</div>
+            @endif
+            @if ($errors->has('tenant'))
+                <div class="alert alert-danger" role="alert">{{ $errors->first('tenant') }}</div>
+            @endif
             @yield('content')
         </main>
     </div>
