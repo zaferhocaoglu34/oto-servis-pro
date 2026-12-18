@@ -18,7 +18,16 @@ app/Modules/
     Support/           Numara sayacı, denetim günlüğü, 2FA, admin giriş durumu
     Http/              Süper admin controller ve middleware'leri
     Console/           platform:create-admin komutu
-database/migrations/   Master migration'ları (işletme migration'ları Aşama 2'de database/migrations/tenant altına)
+  Tenancy/             İşletme bağlamı: 'tenant' bağlantısı, dosya diski, kuyruk, migration komutları
+    TenantContext.php  Bağlamı kurar/kapatır; bağlam yoksa 'tenant' bağlantısı hata verir
+    Models/            TenantModel (işletme modellerinin tabanı)
+    Support/           TenantMigrator (işletme şemasını kurar, sürümü master'a yazar)
+    Queue/             Kuyruk işlerine işletme kimliğini taşır
+    Console/           tenant:migrate, tenant:reset
+  Core/                İşletme çekirdeği: şube, personel, rol/izin, ayar, sayaç, günlük, belge
+database/migrations/        Master migration'ları
+database/migrations/tenant/ İşletme veritabanı migration'ları (44 tablo)
+database/seeders/Tenant/    Yeni işletmenin başlangıç verileri (roller, izinler, ayarlar, birimler)
 routes/admin.php       Süper admin rotaları (admin alt alan adı)
 config/platform.php    Alan adı, ayrılmış alt alan adları, admin giriş kuralları
 docker/                Yerel geliştirme için PHP ve Nginx ayarları
@@ -59,9 +68,26 @@ Testler gerçek bir MySQL veritabanında çalışır (`oto_servis_master_test`).
 docker compose exec mysql mysql -uroot -proot -e "CREATE DATABASE oto_servis_master_test CHARACTER SET utf8mb4 COLLATE utf8mb4_tr_0900_ai_ci"
 docker compose exec app php artisan test
 docker compose exec app vendor/bin/pint --test
+docker compose exec app vendor/bin/phpstan analyse --memory-limit=1G
 ```
 
-GitHub Actions her Pull Request'te kod standardını, migration kurulum/geri alma döngüsünü ve testleri çalıştırır.
+İşletme testleri her test için geçici `servis_test_*` veritabanları ve kısıtlı MySQL kullanıcıları açar ve test bitince siler; bu yüzden test veritabanı kullanıcısının `CREATE DATABASE` ve `CREATE USER` yetkisi olmalıdır.
+
+GitHub Actions her Pull Request'te kod standardını, statik analizi, migration kurulum/geri alma döngüsünü ve testleri çalıştırır.
+
+## İşletme veritabanı
+
+Her işletmenin veritabanına iki ayrı MySQL hesabıyla bağlanılır:
+
+- **Uygulama hesabı** (işletmeye özel): yalnızca kendi veritabanında `SELECT, INSERT, UPDATE, DELETE`. Tablo silemez, defter tetikleyicilerini kaldıramaz, başka işletmenin veritabanını göremez.
+- **Kurulum hesabı** (sunucu başına, `database_servers`): yalnızca migration çalıştırırken kullanılır.
+
+```bash
+php artisan tenant:migrate T000001 T000002   # bekleyen işletme migration'larını uygular
+php artisan tenant:reset T000001             # tüm tabloları geri alır (canlıda çalışmaz)
+```
+
+Veritabanı ve kullanıcının oluşturulması ile başlangıç verilerinin yüklenmesi Aşama 3'teki kurulum otomasyonunun işidir.
 
 ## Temel kurallar
 

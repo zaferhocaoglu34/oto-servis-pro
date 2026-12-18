@@ -57,6 +57,9 @@ jobs:
       - name: Kod standardı (Pint)
         run: vendor/bin/pint --test
 
+      - name: Statik analiz (PHPStan / Larastan)
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
       - name: Migration kurulum ve geri alma testi
         env:
           DB_DATABASE: oto_servis_master_test

@@ -37,11 +37,13 @@ class TenantDatabaseConnection extends MasterModel
         ];
     }
 
+    /** @return BelongsTo<Tenant, $this> */
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
+    /** @return BelongsTo<DatabaseServer, $this> */
     public function server(): BelongsTo
     {
         return $this->belongsTo(DatabaseServer::class, 'database_server_id');

@@ -19,6 +19,7 @@ Bu depo, oto servis işletmelerine abonelikle sunulan çok kiracılı bir SaaS �
 
 ## Test
 
-- Testler MySQL üzerinde çalışır (`php artisan test`), kod standardı `vendor/bin/pint --test`.
+- Testler MySQL üzerinde çalışır (`php artisan test`), kod standardı `vendor/bin/pint --test`, statik analiz `vendor/bin/phpstan analyse` (seviye 5).
+- İşletme migration'ları `database/migrations/tenant` altındadır ve `$connection = 'tenant'` tanımlar. İşletme verisine yalnızca `TenantContext` ile kurulan bağlamda erişilir; uygulama hesabının şema yetkisi yoktur.
 - Eşzamanlılık gerektiren davranışlar (numara sayacı, stok, cari) paralel süreçlerle test edilir.
 - Tenant izolasyonu Aşama 4'ten itibaren otomatik test setiyle doğrulanır; tek sızıntı sürümü durdurur.

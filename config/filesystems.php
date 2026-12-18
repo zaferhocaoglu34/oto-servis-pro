@@ -38,6 +38,18 @@ return [
             'report' => false,
         ],
 
+        /*
+         * İşletme dosyaları. Kök klasör, işletme bağlamı kurulurken
+         * storage/app/tenants/<işletme-uuid> olarak ayarlanır; bağlam yokken boştur.
+         */
+        'tenant' => [
+            'driver' => 'local',
+            'root' => null,
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
