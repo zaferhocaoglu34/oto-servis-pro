@@ -44,6 +44,17 @@ class OwnerInvitation
             ->first();
     }
 
+    /** Parolası olan hesabın daveti kabulü: parola değişmez, üyelik aktifleşir. */
+    public function acceptExisting(UserTenantMembership $membership): void
+    {
+        $membership->forceFill([
+            'status' => MembershipStatus::Active,
+            'accepted_at' => now(),
+            'invitation_token_hash' => null,
+            'invitation_expires_at' => null,
+        ])->save();
+    }
+
     /** Daveti kabul eder: parola belirlenir, üyelik aktifleşir, belirteç silinir. */
     public function accept(UserTenantMembership $membership, string $password): void
     {

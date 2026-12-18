@@ -3,18 +3,22 @@
 namespace App\Modules\Provisioning\Http\Controllers\Public;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Platform\Models\Tenant;
 use App\Modules\Platform\Models\UserTenantMembership;
 use App\Modules\Platform\Support\AuditLogger;
 use App\Modules\Provisioning\Support\OwnerInvitation;
+use App\Modules\Tenancy\Http\Middleware\IdentifyTenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * İşletme sahibinin davet bağlantısı (işletmenin alt alan adında): parola belirleme.
- * Bağlantı yalnızca ait olduğu işletmenin adresinde geçerlidir.
+ * Davet bağlantısı (işletme sahibi ve personel; işletmenin alt alan adında).
+ *
+ * Yeni hesap parolasını burada belirler. Parolası olan (doğrulanmış) hesap daveti mevcut
+ * parolasıyla kabul eder; parolası değişmez. Bağlantı yalnızca ait olduğu işletmenin adresinde geçerlidir.
  */
 class InvitationController extends Controller
 {
@@ -23,53 +27,63 @@ class InvitationController extends Controller
         private readonly AuditLogger $audit,
     ) {}
 
-    public function show(string $subdomain, string $token): View
+    public function show(Request $request, string $token): View
     {
-        $membership = $this->resolve($subdomain, $token);
+        $membership = $this->resolve($request, $token);
 
         return view('public.invitation.accept', [
             'membership' => $membership,
             'tenant' => $membership?->tenant,
             'user' => $membership?->user,
+            'existingAccount' => $membership?->user?->email_verified_at !== null,
             'token' => $token,
         ]);
     }
 
-    public function accept(Request $request, string $subdomain, string $token): View|RedirectResponse
+    public function accept(Request $request, string $token): View|RedirectResponse
     {
-        $membership = $this->resolve($subdomain, $token);
+        $membership = $this->resolve($request, $token);
 
-        if ($membership === null) {
-            return redirect()->route('invitation.show', ['subdomain' => $subdomain, 'token' => $token]);
+        if ($membership === null || $membership->user === null) {
+            return redirect()->route('invitation.show', ['token' => $token]);
         }
 
-        $data = $request->validate([
-            'password' => ['required', 'confirmed', Password::min(10)->letters()->mixedCase()->numbers()],
-        ], [], ['password' => 'parola']);
+        $existingAccount = $membership->user->email_verified_at !== null;
 
-        $this->invitations->accept($membership, $data['password']);
+        if ($existingAccount) {
+            $data = $request->validate(['current_password' => ['required', 'string']], [], ['current_password' => 'parola']);
 
-        $this->audit->log('tenant.owner_invitation_accepted', $membership->user, $membership->tenant, [], tenantId: $membership->tenant_id);
+            if (! Hash::check($data['current_password'], $membership->user->password)) {
+                throw ValidationException::withMessages(['current_password' => 'Parola hatalı.']);
+            }
 
-        return view('public.invitation.accepted', ['tenant' => $membership->tenant]);
+            $this->invitations->acceptExisting($membership);
+        } else {
+            $data = $request->validate([
+                'password' => ['required', 'confirmed', Password::min(10)->letters()->mixedCase()->numbers()],
+            ], [], ['password' => 'parola']);
+
+            $this->invitations->accept($membership, $data['password']);
+        }
+
+        $this->audit->log('tenant.invitation_accepted', $membership->user, $membership->tenant, ['is_owner' => $membership->is_owner], tenantId: $membership->tenant_id);
+
+        return view('public.invitation.accepted', ['tenant' => $membership->tenant, 'existingAccount' => $existingAccount]);
     }
 
-    private function resolve(string $subdomain, string $token): ?UserTenantMembership
+    private function resolve(Request $request, string $token): ?UserTenantMembership
     {
         if (strlen($token) !== 64) {
             return null;
         }
 
         $membership = $this->invitations->find($token);
+        $tenant = IdentifyTenant::tenant($request);
 
-        if ($membership === null) {
+        if ($membership === null || $membership->tenant_id !== $tenant->id) {
             return null;
         }
 
-        $membership->load(['tenant', 'user']);
-
-        return $membership->tenant instanceof Tenant && hash_equals($membership->tenant->subdomain, mb_strtolower($subdomain))
-            ? $membership
-            : null;
+        return $membership->load(['tenant', 'user']);
     }
 }

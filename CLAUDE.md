@@ -23,4 +23,5 @@ Bu depo, oto servis işletmelerine abonelikle sunulan çok kiracılı bir SaaS �
 - İşletme migration'ları `database/migrations/tenant` altındadır ve `$connection = 'tenant'` tanımlar. İşletme verisine yalnızca `TenantContext` ile kurulan bağlamda erişilir; uygulama hesabının şema yetkisi yoktur.
 - Eşzamanlılık gerektiren davranışlar (numara sayacı, stok, cari) paralel süreçlerle test edilir.
 - Kurulum testleri (`tests/Feature/Provisioning`) gerçek veritabanı ve kullanıcı açar; `tservis_`/`tts_` test önekini kullanır. Kurulum hattına eklenen her adım tekrar çalıştırılabilir olmalı ve kesinti testine (veri sağlayıcı) otomatik girer.
-- Tenant izolasyonu Aşama 4'ten itibaren otomatik test setiyle doğrulanır; tek sızıntı sürümü durdurur.
+- Tenant izolasyonu `tests/Isolation` setiyle doğrulanır (CI'da ayrı, zorunlu adım); tek sızıntı sürümü durdurur. Yeni panel rotaları `panel.auth` altında olmalıdır; rota taraması bunları misafir ve yabancı oturumla otomatik dener.
+- Panel ekranları `izin:<izin>` middleware'i ile korunur; işletme olayları `ActivityLogger` ile günlüğe yazılır.

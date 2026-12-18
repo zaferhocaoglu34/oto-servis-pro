@@ -62,6 +62,14 @@ return [
         'recovery_code_count' => 8,
     ],
 
+    'panel_auth' => [
+        // İşletme paneli: bu kadar hatalı denemeden sonra hesap geçici olarak kilitlenir.
+        'max_attempts' => (int) env('PANEL_MAX_LOGIN_ATTEMPTS', 5),
+        'lockout_minutes' => (int) env('PANEL_LOCKOUT_MINUTES', 15),
+        // "Beni hatırla" süresi (gün). Oturumun boşta kalma süresi SESSION_LIFETIME (dakika, 120).
+        'remember_days' => 14,
+    ],
+
     'two_factor' => [
         'issuer' => env('APP_NAME', 'OTO SERVIS PRO'),
         // Saat kaymasına tolerans: önceki ve sonraki 30 saniyelik pencere.

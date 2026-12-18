@@ -25,5 +25,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Süper admin giriş ve 2FA denemeleri: IP başına dakikada 10.
         RateLimiter::for('admin-login', fn (Request $request) => Limit::perMinute(10)->by('admin-login|'.$request->ip()));
+
+        // İşletme paneli giriş, 2FA ve parola sıfırlama: IP başına dakikada 10 (hesap kilidi ayrıca).
+        RateLimiter::for('panel-login', fn (Request $request) => Limit::perMinute(10)->by('panel-login|'.$request->ip()));
     }
 }
