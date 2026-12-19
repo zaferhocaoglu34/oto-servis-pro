@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature\Tenancy;
+namespace Tests\Isolation;
 
 use App\Modules\Core\Models\Branch;
 use App\Modules\Tenancy\TenantContext;

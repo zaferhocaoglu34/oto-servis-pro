@@ -55,7 +55,7 @@ class OwnerInvitationTest extends TestCase
         $this->assertSame(MembershipStatus::Active, $membership->status);
         $this->assertNull($membership->invitation_token_hash);
 
-        $audit = AuditLog::query()->where('event', 'tenant.owner_invitation_accepted')->sole();
+        $audit = AuditLog::query()->where('event', 'tenant.invitation_accepted')->sole();
         $this->assertStringNotContainsString('Yeni-Parola-2026', json_encode($audit->getAttributes()));
 
         // Bağlantı tek kullanımlıktır.
@@ -66,10 +66,16 @@ class OwnerInvitationTest extends TestCase
     {
         $url = $this->provisionAndGetInvitationUrl('sahip');
 
+        // Var olmayan işletme adresi: 404.
+        $this->get(str_replace('://sahip.', '://yokboyle.', $url))->assertNotFound();
+
+        // Başka (gerçek) bir işletmenin adresinde bağlantı geçersizdir.
+        app(TenantProvisioner::class)->start($this->provisioningRequest(['subdomain' => 'baska']));
         $foreign = str_replace('://sahip.', '://baska.', $url);
         $this->get($foreign)->assertOk()->assertSee('geçersiz ya da süresi dolmuş');
         $this->post($foreign, ['password' => 'Yeni-Parola-2026', 'password_confirmation' => 'Yeni-Parola-2026']);
-        $this->assertSame(MembershipStatus::Invited, UserTenantMembership::query()->sole()->status);
+        $sahip = UserTenantMembership::query()->whereHas('user', fn ($q) => $q->where('email', 'ayse@sahip.example.test'))->sole();
+        $this->assertSame(MembershipStatus::Invited, $sahip->status);
 
         $this->travel(49)->hours();
         $this->get($url)->assertOk()->assertSee('geçersiz ya da süresi dolmuş');

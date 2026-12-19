@@ -2,8 +2,10 @@
 
 namespace App\Modules\Tenancy;
 
+use App\Modules\Platform\Models\Tenant;
 use App\Modules\Tenancy\Exceptions\TenantContextMissing;
 use App\Modules\Tenancy\Queue\TenantAwareJobs;
+use App\Modules\Tenancy\Support\TenantResolver;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\DatabaseManager;
@@ -29,6 +31,13 @@ class TenancyServiceProvider extends ServiceProvider
             $this->app->make(QueueManager::class),
             $this->app->make(Dispatcher::class),
         );
+
+        // İşletme kaydı (durum, alt alan adı) değişince adres çözümleme önbelleği hemen temizlenir.
+        Tenant::saved(function (Tenant $tenant): void {
+            $resolver = $this->app->make(TenantResolver::class);
+            $resolver->forget($tenant->subdomain);
+            $resolver->forget($tenant->getOriginal('subdomain'));
+        });
     }
 
     /**

@@ -1,0 +1,22 @@
+@extends('layouts.panel')
+
+@section('title', 'Ayarlar')
+
+@section('content')
+    <form method="POST" action="{{ route('panel.settings.update') }}" class="card" style="max-width: 720px">
+        @csrf @method('PUT')
+        <div class="card-header">Güvenlik ve giriş</div>
+        <div class="card-body">
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" name="guvenlik_iki_adimli_zorunlu" value="1" id="require2fa" @checked($requireTwoFactor)>
+                <label class="form-check-label" for="require2fa">Tüm personel için iki adımlı doğrulama zorunlu</label>
+                <div class="form-text">Açılırsa doğrulamayı kurmamış personel bir sonraki girişinde kurmadan panele devam edemez.</div>
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" name="personel_teknisyen_girisi" value="1" id="technicianLogin" @checked($technicianLogin)>
+                <label class="form-check-label" for="technicianLogin">Teknisyenler panele giriş yapabilir</label>
+            </div>
+        </div>
+        <div class="card-footer text-end"><button type="submit" class="btn btn-primary">Kaydet</button></div>
+    </form>
+@endsection

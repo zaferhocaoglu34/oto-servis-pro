@@ -70,5 +70,10 @@ jobs:
           php artisan migrate:rollback --force
           php artisan migrate --force
 
+      # Tenant izolasyonu ayrı ve zorunlu adımdır: tek sızıntı işi kırmızıya çevirir, sürüm çıkmaz.
+      - name: İzolasyon test seti
+        run: php artisan test --testsuite=Isolation
+
       - name: Testler
-        run: php artisan test
+        if: ${{ !cancelled() }}
+        run: php artisan test --testsuite=Unit,Feature

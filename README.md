@@ -24,7 +24,14 @@ app/Modules/
     Support/           TenantMigrator (işletme şemasını kurar, sürümü master'a yazar)
     Queue/             Kuyruk işlerine işletme kimliğini taşır
     Console/           tenant:migrate, tenant:reset
+    Http/Middleware/   IdentifyTenant: alt alan adından işletmeyi bulur, durum kapısı, bağlamı istek sonunda kapatır
+    Support/           TenantResolver (alt alan adı → işletme, 60 sn önbellek), TenantCache (işletme önekli önbellek)
   Core/                İşletme çekirdeği: şube, personel, rol/izin, ayar, sayaç, günlük, belge
+    Http/Controllers/  Personel, rol, şube ve ayar ekranları (Aşama 4)
+    Support/           StaffService (davet/güncelleme/pasifleştirme), ActivityLogger, TenantSettings
+  Panel/               İşletme paneli (Aşama 4): giriş, parola sıfırlama, 2FA, profil, menü, şube seçimi
+    Http/Middleware/   AuthenticatePanelUser (panel.auth), RequirePermission (izin:...)
+    Support/           PanelAccess (kim girebilir), PanelSession, PanelLoginState (kilit, 2FA bekleme), PanelMenu
   Provisioning/        İşletme kurulum otomasyonu (Aşama 3)
     TenantProvisioner.php  9 adımlı kurulum hattı (start / run / resume / markFailed)
     Jobs/              ProvisionTenantJob (yeniden denemeli kuyruk işi)
@@ -36,7 +43,8 @@ database/migrations/        Master migration'ları
 database/migrations/tenant/ İşletme veritabanı migration'ları (44 tablo)
 database/seeders/Tenant/    Yeni işletmenin başlangıç verileri (roller, izinler, ayarlar, birimler, şube, depo, kasa, markalar)
 routes/admin.php       Süper admin rotaları (admin alt alan adı)
-routes/web.php         Ana alan adı (self-service kayıt) ve işletme alt alan adı (davet) rotaları
+routes/web.php         Ana alan adı (self-service kayıt) ve işletme alt alan adı (davet, panel) rotaları
+tests/Isolation/       Tenant izolasyon test seti (CI'da ayrı, zorunlu adım)
 config/platform.php    Alan adı, ayrılmış alt alan adları, admin giriş kuralları
 docker/                Yerel geliştirme için PHP ve Nginx ayarları
 ```
@@ -89,7 +97,7 @@ docker compose exec app vendor/bin/phpstan analyse --memory-limit=1G
 
 İşletme testleri her test için geçici `servis_test_*` veritabanları ve kısıtlı MySQL kullanıcıları açar ve test bitince siler; bu yüzden test veritabanı kullanıcısının `CREATE DATABASE` ve `CREATE USER` yetkisi olmalıdır. Kurulum testleri gerçek kurulum hattını `tservis_NNNNNN` / `tts_NNNNNN` önekiyle çalıştırır (phpunit.xml); geliştirmedeki `servis_*` veritabanlarına dokunmaz.
 
-GitHub Actions her Pull Request'te kod standardını, statik analizi, migration kurulum/geri alma döngüsünü ve testleri çalıştırır.
+GitHub Actions her Pull Request'te kod standardını, statik analizi, migration kurulum/geri alma döngüsünü, **izolasyon test setini** (`php artisan test --testsuite=Isolation`, ayrı adım) ve diğer testleri çalıştırır. İzolasyon setinde tek bir başarısızlık işi kırmızıya çevirir; sürüm çıkmaz.
 
 ## İşletme veritabanı
 
@@ -119,6 +127,16 @@ Kurulum 9 adımdır ve her adımın durumu `tenant_provisioning_steps` tablosund
 - Her adım tekrar çalıştırılabilir: kesilen kurulum kaldığı adımdan devam eder, kayıt tekrarlanmaz.
 - Hata olursa 1, 5 ve 15 dakika sonra otomatik yeniden denenir; denemeler biterse işletme "kurulum hatalı" olur ve süper adminlere e-posta gider. Panelde **Kaldığı yerden devam et** düğmesi vardır.
 - İşletme sahibi parolasını e-postadaki tek kullanımlık, 48 saat geçerli bağlantıyla kendisi belirler; süper admin parolayı görmez.
+
+## İşletme paneli (Aşama 4)
+
+Her işletmenin paneli kendi adresindedir: `https://<alt-alan>.<alan adı>/giris`. Bir oturum yalnızca açıldığı işletmede geçerlidir; başka işletmenin adresine giden oturum kapatılır ve olay denetim günlüğüne yazılır.
+
+- **Giriş kuralları:** 5 hatalı denemede hesap 15 dakika kilitlenir; IP başına dakikada 10 deneme. 2FA isteğe bağlıdır, işletme sahibi **Yönetim → Ayarlar**'dan zorunlu yapabilir. Oturum 120 dakika hareketsizlikte kapanır; "Beni hatırla" 14 gün.
+- **İşletme durumu:** askıda/iptal işletmede yalnız sahip salt okunur girer; kurulmakta olan işletme "hazırlanıyor" sayfası, silinmiş/bilinmeyen adres 404 döner.
+- **Yetki:** her ekran `izin:<izin>` ile korunur; menü yalnız izinli bağlantıları gösterir. Hazır roller değiştirilemez, işletme kendi rollerini (`ozel_*`) oluşturur. Sahip rolü atanamaz.
+- **Paket limitleri:** personel daveti `users.max`, şube ekleme `branches.max` ile sınırlıdır (davetli + aktif üyelikler sayılır).
+- **İşlem günlüğü:** giriş, yetkisiz erişim, personel/rol/şube/ayar değişiklikleri işletmenin `activity_log` tablosuna yazılır; parola ve token yazılmaz.
 
 ## Temel kurallar
 

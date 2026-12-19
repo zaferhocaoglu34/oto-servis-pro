@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature\Provisioning;
+namespace Tests\Isolation;
 
 use App\Modules\Core\Models\Employee;
 use App\Modules\Platform\Models\TenantDatabaseConnection;
