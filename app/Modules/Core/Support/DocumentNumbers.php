@@ -2,8 +2,6 @@
 
 namespace App\Modules\Core\Support;
 
-use App\Modules\Core\Models\NumberSequence;
-
 /**
  * İşletmenin numara biçimleri ayarına (numara.bicimleri) göre belge numarası üretir: M-000001,
  * S2026-000123. Sayaç satır kilidiyle ilerler; aynı anda açılan kayıtlarda numara çakışmaz.
@@ -31,10 +29,7 @@ class DocumentNumbers
     public function prepare(string ...$keys): void
     {
         foreach ($keys as $key) {
-            NumberSequence::query()->insertOrIgnore([
-                'key' => $key, 'period' => $this->period($this->format($key)),
-                'last_value' => 0, 'created_at' => now(), 'updated_at' => now(),
-            ]);
+            $this->sequences->ensure($key, $this->period($this->format($key)));
         }
     }
 
