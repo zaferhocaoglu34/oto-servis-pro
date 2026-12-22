@@ -28,7 +28,16 @@ app/Modules/
     Support/           TenantResolver (alt alan adı → işletme, 60 sn önbellek), TenantCache (işletme önekli önbellek)
   Core/                İşletme çekirdeği: şube, personel, rol/izin, ayar, sayaç, günlük, belge
     Http/Controllers/  Personel, rol, şube ve ayar ekranları (Aşama 4)
-    Support/           StaffService (davet/güncelleme/pasifleştirme), ActivityLogger, TenantSettings
+    Support/           StaffService (davet/güncelleme/pasifleştirme), ActivityLogger, TenantSettings,
+                       DocumentNumbers (M-000001 gibi belge numaraları), Money (TL gösterimi)
+    Exceptions/        BusinessRuleViolation (iş kuralı ihlali → form hatası)
+  Customer/            Müşteri kartı (Aşama 5): bireysel/kurumsal, KVKK anonimleştirme, arama
+    Support/           CustomerService, CustomerSearch, PhoneNumber (E.164), NationalId (TCKN/VKN, hash)
+    Http/              Müşteri ekranları ve form doğrulaması (CustomerInput)
+  Vehicle/             Araç kartı (Aşama 5): plaka, şasi, km geçmişi, sahiplik devri, marka/model tanımları
+    Support/           VehicleService, VehicleSearch, VehicleCatalog, PlateNumber
+    Http/              Araç ve marka/model ekranları
+  Accounting/          Cari hesaplar (Aşama 5'te yalnız müşteri carisinin açılışı; hareketler Aşama 8)
   Panel/               İşletme paneli (Aşama 4): giriş, parola sıfırlama, 2FA, profil, menü, şube seçimi
     Http/Middleware/   AuthenticatePanelUser (panel.auth), RequirePermission (izin:...)
     Support/           PanelAccess (kim girebilir), PanelSession, PanelLoginState (kilit, 2FA bekleme), PanelMenu
@@ -137,6 +146,14 @@ Her işletmenin paneli kendi adresindedir: `https://<alt-alan>.<alan adı>/giris
 - **Yetki:** her ekran `izin:<izin>` ile korunur; menü yalnız izinli bağlantıları gösterir. Hazır roller değiştirilemez, işletme kendi rollerini (`ozel_*`) oluşturur. Sahip rolü atanamaz.
 - **Paket limitleri:** personel daveti `users.max`, şube ekleme `branches.max` ile sınırlıdır (davetli + aktif üyelikler sayılır).
 - **İşlem günlüğü:** giriş, yetkisiz erişim, personel/rol/şube/ayar değişiklikleri işletmenin `activity_log` tablosuna yazılır; parola ve token yazılmaz.
+
+## Müşteri ve araç (Aşama 5)
+
+- **Müşteri:** bireyselde ad, soyad ve telefon; kurumsalda ünvan ve telefon zorunludur. TCKN/VKN isteğe bağlıdır, şifreli saklanır ve aramada hash ile eşleşir. Aynı telefonla ikinci kayıt uyarıdan sonra açılabilir. Her müşteriyle aynı transaction'da bir cari hesap (C-000001) açılır.
+- **Silme ve KVKK:** aracı ya da cari hareketi olmayan müşteri silinir (geri alınabilir yumuşak silme). Diğerleri `musteri.sil` izniyle anonimleştirilir: kişisel veriler silinir, müşteri no, cari ve araç geçmişi kalır; geri alınamaz.
+- **Araç:** plaka büyük harfe ve boşluksuz biçime çevrilir, Türkiye plaka kuralı denetlenir ("Yabancı/özel plaka" kutusu kuralı atlar). Aynı plaka işletmede bir kez kayıtlıdır; veritabanındaki benzersiz sütun paralel kayıtta da ikinciyi engeller. Km düşüşü onay ister ve geçmişte işaretlenir. Sahiplik devri geçmişte tutulur.
+- **Marka/model:** markalar platformdan gelir, işletme kendi markasını ekleyebilir; modeller işletmede ilk kullanımda oluşur.
+- **Genel arama:** üst çubuktan plaka, şasi no öneki, ad/soyad/ünvan öneki, telefonun tamamı ya da son haneleri, müşteri no (`m12` → M-000012) ve TCKN ile arar. Sorgular indeks kullanır (10.000 müşterilik testte doğrulanır).
 
 ## Temel kurallar
 

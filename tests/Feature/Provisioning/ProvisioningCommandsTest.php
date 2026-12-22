@@ -30,9 +30,9 @@ class ProvisioningCommandsTest extends TestCase
         $this->tenantAdminConnection()->statement('DROP DATABASE `'.$this->tenantDatabaseName($broken).'`');
 
         $this->artisan('tenant:migrate', ['--all' => true, '--chunk' => 1])
-            ->expectsOutputToContain('BM0001: 6 migration uygulandı.')
+            ->expectsOutputToContain('BM0001: 7 migration uygulandı.')
             ->expectsOutputToContain('BM0002: migration başarısız.')
-            ->expectsOutputToContain('BM0003: 6 migration uygulandı.')
+            ->expectsOutputToContain('BM0003: 7 migration uygulandı.')
             ->expectsOutputToContain('İşlenen: 3, başarısız: 1')
             ->expectsOutputToContain('Başarısız işletmeler: BM0002')
             ->assertFailed();

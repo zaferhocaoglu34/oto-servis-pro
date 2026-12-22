@@ -4,14 +4,18 @@ use App\Modules\Core\Http\Controllers\BranchController;
 use App\Modules\Core\Http\Controllers\EmployeeController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\SettingsController;
+use App\Modules\Customer\Http\Controllers\CustomerController;
 use App\Modules\Panel\Http\Controllers\Auth\LoginController;
 use App\Modules\Panel\Http\Controllers\Auth\PasswordResetController;
 use App\Modules\Panel\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Modules\Panel\Http\Controllers\BranchSwitchController;
 use App\Modules\Panel\Http\Controllers\DashboardController;
 use App\Modules\Panel\Http\Controllers\ProfileController;
+use App\Modules\Panel\Http\Controllers\SearchController;
 use App\Modules\Provisioning\Http\Controllers\Public\InvitationController;
 use App\Modules\Provisioning\Http\Controllers\Public\RegistrationController;
+use App\Modules\Vehicle\Http\Controllers\VehicleBrandController;
+use App\Modules\Vehicle\Http\Controllers\VehicleController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -70,6 +74,43 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                 Route::get('/profil/iki-adimli', [ProfileController::class, 'twoFactor'])->name('profile.two-factor');
                 Route::post('/profil/iki-adimli', [ProfileController::class, 'enableTwoFactor'])->name('profile.two-factor.enable');
                 Route::delete('/profil/iki-adimli', [ProfileController::class, 'disableTwoFactor'])->name('profile.two-factor.disable');
+
+                Route::get('/ara', SearchController::class)->middleware('izin:musteri.goruntule|arac.goruntule')->name('search');
+
+                // Müşteriler (Aşama 5)
+                Route::middleware('izin:musteri.goruntule')->group(function (): void {
+                    Route::get('/musteriler', [CustomerController::class, 'index'])->name('customers.index');
+                    Route::get('/musteriler/bul', [CustomerController::class, 'lookup'])->name('customers.lookup');
+                });
+                Route::middleware('izin:musteri.yonet')->group(function (): void {
+                    Route::get('/musteriler/yeni', [CustomerController::class, 'create'])->name('customers.create');
+                    Route::post('/musteriler', [CustomerController::class, 'store'])->name('customers.store');
+                    Route::get('/musteriler/{customer}/duzenle', [CustomerController::class, 'edit'])->name('customers.edit');
+                    Route::put('/musteriler/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+                });
+                Route::middleware('izin:musteri.sil')->group(function (): void {
+                    Route::delete('/musteriler/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
+                    Route::post('/musteriler/{customer}/anonimlestir', [CustomerController::class, 'anonymize'])->name('customers.anonymize');
+                });
+                Route::get('/musteriler/{customer}', [CustomerController::class, 'show'])->middleware('izin:musteri.goruntule')->name('customers.show');
+
+                // Araçlar ve marka/model tanımları (Aşama 5)
+                Route::get('/araclar', [VehicleController::class, 'index'])->middleware('izin:arac.goruntule')->name('vehicles.index');
+                Route::middleware('izin:arac.yonet')->group(function (): void {
+                    Route::get('/araclar/yeni', [VehicleController::class, 'create'])->name('vehicles.create');
+                    Route::post('/araclar', [VehicleController::class, 'store'])->name('vehicles.store');
+                    Route::get('/araclar/{vehicle}/duzenle', [VehicleController::class, 'edit'])->name('vehicles.edit');
+                    Route::put('/araclar/{vehicle}', [VehicleController::class, 'update'])->name('vehicles.update');
+                    Route::post('/araclar/{vehicle}/devret', [VehicleController::class, 'transfer'])->name('vehicles.transfer');
+                    Route::delete('/araclar/{vehicle}', [VehicleController::class, 'destroy'])->name('vehicles.destroy');
+
+                    Route::get('/tanimlar/markalar', [VehicleBrandController::class, 'index'])->name('brands.index');
+                    Route::post('/tanimlar/markalar', [VehicleBrandController::class, 'store'])->name('brands.store');
+                    Route::post('/tanimlar/markalar/{brand}/durum', [VehicleBrandController::class, 'toggle'])->name('brands.toggle');
+                    Route::post('/tanimlar/markalar/{brand}/modeller', [VehicleBrandController::class, 'storeModel'])->name('brands.models.store');
+                    Route::post('/tanimlar/markalar/{brand}/modeller/{model}/durum', [VehicleBrandController::class, 'toggleModel'])->name('brands.models.toggle');
+                });
+                Route::get('/araclar/{vehicle}', [VehicleController::class, 'show'])->middleware('izin:arac.goruntule')->name('vehicles.show');
 
                 Route::prefix('yonetim')->middleware('izin:personel.yonet')->group(function (): void {
                     Route::get('/personel', [EmployeeController::class, 'index'])->name('staff.index');
