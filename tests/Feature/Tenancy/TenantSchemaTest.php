@@ -52,22 +52,22 @@ class TenantSchemaTest extends TestCase
         $migrator = app(TenantMigrator::class);
 
         $applied = $migrator->migrate($tenant);
-        $this->assertCount(6, $applied);
+        $this->assertCount(7, $applied);
         $this->assertEqualsCanonicalizing([...self::TABLES, 'migrations'], $this->tables($tenant));
 
         $record = TenantDatabaseConnection::query()->where('tenant_id', $tenant->id)->firstOrFail();
         $this->assertSame(MigrationStatus::UpToDate, $record->migration_status);
-        $this->assertSame('2026_12_17_100040_create_accounting_tables', $record->schema_version);
+        $this->assertSame('2026_12_22_100000_add_customer_search_indexes', $record->schema_version);
         $this->assertNotNull($record->migrated_at);
 
         $this->assertSame([], $migrator->migrate($tenant), 'İkinci çalıştırmada uygulanacak migration kalmamalı.');
 
-        $this->assertCount(6, $migrator->reset($tenant));
+        $this->assertCount(7, $migrator->reset($tenant));
         $this->assertSame(['migrations'], $this->tables($tenant));
         $this->assertSame([], $this->triggers($tenant), 'Geri almada tetikleyiciler de silinmeli.');
         $this->assertSame(MigrationStatus::Pending, $record->fresh()->migration_status);
 
-        $this->assertCount(6, $migrator->migrate($tenant));
+        $this->assertCount(7, $migrator->migrate($tenant));
         $this->assertCount(45, $this->tables($tenant));
     }
 

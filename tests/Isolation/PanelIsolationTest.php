@@ -5,11 +5,13 @@ namespace Tests\Isolation;
 use App\Modules\Core\Models\ActivityLog;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Employee;
+use App\Modules\Customer\Models\Customer;
 use App\Modules\Panel\Support\PanelSession;
 use App\Modules\Platform\Models\AuditLog;
 use App\Modules\Platform\Models\Tenant;
 use App\Modules\Tenancy\Support\TenantCache;
 use App\Modules\Tenancy\TenantContext;
+use App\Modules\Vehicle\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -124,6 +126,48 @@ class PanelIsolationTest extends TestCase
         }
 
         $this->assertFalse(app(TenantContext::class)->check(), 'İstek sonrası işletme bağlamı açık kaldı.');
+    }
+
+    public function test_customers_and_vehicles_of_tenant_a_are_invisible_on_tenant_b(): void
+    {
+        // A'da müşteri ve araç; B'de aynı plaka ve telefonla ayrı kayıt açılabilmeli (benzersizlik işletme içinde).
+        $this->panelLogin($this->a, $this->ownerOf($this->a)->email, self::OWNER_PASSWORD);
+        $this->post($this->panelUrl($this->a, 'araclar'), [
+            'owner_mode' => 'new',
+            'new_customer' => ['type' => 'individual', 'first_name' => 'Gizli', 'last_name' => 'Amüşteri', 'phone' => '0532 000 11 22'],
+            'plate' => '34 IZO 01',
+        ])->assertSessionHasNoErrors();
+        [$customer, $vehicle] = $this->inTenant($this->a, fn () => [Customer::query()->sole(), Vehicle::query()->sole()]);
+        $this->post($this->panelUrl($this->a, 'cikis'));
+
+        $this->panelLogin($this->b, $this->ownerOf($this->b)->email, self::OWNER_PASSWORD);
+
+        $this->get($this->panelUrl($this->b, "musteriler/{$customer->uuid}"))->assertNotFound();
+        $this->get($this->panelUrl($this->b, "musteriler/{$customer->uuid}/duzenle"))->assertNotFound();
+        $this->post($this->panelUrl($this->b, "musteriler/{$customer->uuid}/anonimlestir"), ['confirm_no' => $customer->customer_no])->assertNotFound();
+        $this->get($this->panelUrl($this->b, "araclar/{$vehicle->uuid}"))->assertNotFound();
+        $this->delete($this->panelUrl($this->b, "araclar/{$vehicle->uuid}"))->assertNotFound();
+
+        foreach (['34IZO', 'Gizli', '1122', 'M-000001'] as $term) {
+            $this->getJson($this->panelUrl($this->b, 'ara?q='.urlencode($term)))->assertOk()
+                ->assertJsonCount(0, 'customers')->assertJsonCount(0, 'vehicles');
+        }
+        $this->getJson($this->panelUrl($this->b, 'musteriler/bul?q=Gizli'))->assertOk()->assertJsonCount(0, 'data');
+        $this->get($this->panelUrl($this->b, 'musteriler'))->assertOk()->assertDontSee('Amüşteri');
+
+        // A'nın müşteri kimliğiyle B'de araç açma denemesi: B'de o kimlikte müşteri yok.
+        $this->post($this->panelUrl($this->b, 'araclar'), ['owner_mode' => 'existing', 'customer_id' => $customer->id + 100, 'plate' => '34 IZO 02'])
+            ->assertSessionHasErrors('customer_id');
+
+        $this->post($this->panelUrl($this->b, 'araclar'), [
+            'owner_mode' => 'new',
+            'new_customer' => ['type' => 'individual', 'first_name' => 'Başka', 'last_name' => 'Bmüşteri', 'phone' => '0532 000 11 22'],
+            'plate' => '34 IZO 01',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('M-000001', $this->inTenant($this->b, fn () => Customer::query()->sole()->customer_no));
+        $this->assertSame(1, $this->inTenant($this->a, fn () => Vehicle::query()->count()));
+        $this->assertSame('Gizli Amüşteri', $this->inTenant($this->a, fn () => Customer::query()->sole()->display_name));
     }
 
     public function test_reserved_subdomains_never_reach_the_tenant_panel(): void

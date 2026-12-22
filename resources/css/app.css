@@ -23,3 +23,13 @@ body {
         min-height: auto;
     }
 }
+
+.osp-search {
+    max-width: 480px;
+}
+
+.osp-lookup-results {
+    position: absolute;
+    z-index: 1050;
+    width: 100%;
+}
