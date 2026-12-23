@@ -84,11 +84,13 @@ class GlobalSearchTest extends TestCase
         $this->post($this->panelUrl($this->tenant, 'cikis'));
         $this->inTenant($this->tenant, fn () => app(TenantSettings::class)->set(TenantSettings::TECHNICIAN_LOGIN, true, SettingType::Boolean, null));
 
-        // Depo rolü müşteri ve araç göremez: arama kapalı.
+        // Depo rolü müşteri ve araç göremez. Aşama 6'dan beri servis görüntüleme izniyle arama açıktır,
+        // ama sonuçlarda müşteri ve araç yer almaz.
         $store = $this->addStaff($this->tenant, 'depo@aramaoto.example.test', ['depo']);
         $this->panelLogin($this->tenant, $store->email, self::STAFF_PASSWORD);
-        $this->get($this->panelUrl($this->tenant))->assertOk()->assertDontSee('Genel arama');
-        $this->get($this->panelUrl($this->tenant, 'ara?q=34SY'))->assertForbidden();
+        $this->get($this->panelUrl($this->tenant))->assertOk()->assertSee('Genel arama');
+        $this->getJson($this->panelUrl($this->tenant, 'ara?q=34SY'))->assertOk()
+            ->assertJsonCount(0, 'customers')->assertJsonCount(0, 'vehicles');
         $this->get($this->panelUrl($this->tenant, 'musteriler/bul?q=şükrü'))->assertForbidden();
     }
 

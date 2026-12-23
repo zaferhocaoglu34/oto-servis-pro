@@ -52,10 +52,10 @@
                 </ul>
             </div>
 
-            <div class="card">
-                <div class="card-header">Servis geçmişi</div>
-                <div class="card-body small text-secondary">Servis kayıtları Aşama 6'da bu karta eklenecek.</div>
-            </div>
+            @include('panel.services._history', [
+                'orders' => \App\Modules\Service\Support\ServiceHistory::forVehicle($currentEmployee, $vehicle->id),
+                'newUrl' => $vehicle->trashed() ? null : route('panel.services.create', ['arac' => $vehicle->uuid]),
+            ])
         </div>
 
         <div class="col-lg-5">

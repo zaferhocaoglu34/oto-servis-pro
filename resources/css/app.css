@@ -33,3 +33,16 @@ body {
     z-index: 1050;
     width: 100%;
 }
+
+/* Servis (Aşama 6) */
+.osp-car { width: 100%; max-width: 220px; display: block; margin: 0 auto; }
+.osp-car-zone { fill: #f8f9fa; stroke: #6c757d; stroke-width: 1.2; }
+.osp-car-zone.is-marked { fill: #f8d7da; stroke: #dc3545; }
+[data-damage-zone] { cursor: pointer; outline: none; }
+[data-damage-zone]:focus-visible .osp-car-zone { stroke: #0d6efd; stroke-width: 2.5; }
+.osp-car-label { font-size: 11px; font-weight: 600; fill: #842029; pointer-events: none; }
+.osp-damage-table th, .osp-damage-table td { padding: 0.15rem 0.25rem; }
+.osp-signature { height: 160px; background: #fff; touch-action: none; }
+.osp-board-column { width: 250px; }
+.osp-action > summary { list-style: none; }
+.osp-action > summary::-webkit-details-marker { display: none; }

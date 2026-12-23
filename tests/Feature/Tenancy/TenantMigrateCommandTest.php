@@ -18,7 +18,7 @@ class TenantMigrateCommandTest extends TestCase
         $tenant = $this->createTenantWithDatabase('CM0001');
 
         $this->artisan('tenant:migrate', ['tenants' => ['CM0001']])
-            ->expectsOutputToContain('CM0001: 7 migration uygulandı.')
+            ->expectsOutputToContain('CM0001: 8 migration uygulandı.')
             ->assertSuccessful();
 
         $this->assertSame(

@@ -26,6 +26,7 @@ class TenantBaselineSeeder extends Seeder
         'stok.negatif_stok_izni' => ['value' => false, 'type' => SettingType::Boolean],
         'personel.teknisyen_girisi' => ['value' => false, 'type' => SettingType::Boolean],
         'guvenlik.iki_adimli_zorunlu' => ['value' => false, 'type' => SettingType::Boolean],
+        'servis.imza_zorunlu' => ['value' => false, 'type' => SettingType::Boolean],
         'numara.bicimleri' => ['value' => [
             'customer' => ['prefix' => 'M-', 'pad' => 6, 'yearly' => false],
             'supplier' => ['prefix' => 'TD-', 'pad' => 5, 'yearly' => false],

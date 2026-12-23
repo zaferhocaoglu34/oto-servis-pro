@@ -7,6 +7,8 @@ use App\Modules\Core\Models\Employee;
 use App\Modules\Customer\Models\Customer;
 use App\Modules\Customer\Support\CustomerSearch;
 use App\Modules\Panel\Http\Middleware\RequirePermission;
+use App\Modules\Service\Models\ServiceOrder;
+use App\Modules\Service\Support\ServiceSearch;
 use App\Modules\Vehicle\Models\Vehicle;
 use App\Modules\Vehicle\Support\VehicleSearch;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +17,7 @@ use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * Üst çubuktaki genel arama: plaka, müşteri adı/ünvanı, telefon, müşteri no, TCKN, şasi no.
+ * Üst çubuktaki genel arama: plaka, müşteri adı/ünvanı, telefon, müşteri no, TCKN, şasi no, servis takip no.
  * Sonuçlar kullanıcının izinlerine göre süzülür; yalnız bu işletmenin veritabanında aranır.
  */
 class SearchController extends Controller
@@ -25,13 +27,15 @@ class SearchController extends Controller
     public function __construct(
         private readonly CustomerSearch $customers,
         private readonly VehicleSearch $vehicles,
+        private readonly ServiceSearch $services,
     ) {}
 
     public function __invoke(Request $request): View|JsonResponse
     {
         $validated = $request->validate(['q' => ['nullable', 'string', 'max:100']]);
         $term = trim((string) ($validated['q'] ?? ''));
-        $results = mb_strlen($term) >= 2 ? $this->results($request, $term) : ['customers' => collect(), 'vehicles' => collect()];
+        // Yalnız rakamdan oluşan kısa arama servis takip numarasının sıra kısmıdır (örn. "7").
+        $results = mb_strlen($term) >= 2 || ctype_digit($term) ? $this->results($request, $term) : ['customers' => collect(), 'vehicles' => collect(), 'services' => collect()];
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -43,26 +47,37 @@ class SearchController extends Controller
                     'label' => $v->plateForDisplay(), 'detail' => trim($v->description().' · '.$v->customer?->display_name, ' ·'),
                     'url' => route('panel.vehicles.show', $v),
                 ])->values(),
+                'services' => $results['services']->map(fn (ServiceOrder $o) => [
+                    'label' => $o->tracking_no, 'detail' => trim(($o->vehicle?->plateForDisplay() ?? '').' · '.$o->status->label(), ' ·'),
+                    'url' => route('panel.services.show', $o),
+                ])->values(),
             ]);
         }
 
         return view('panel.search', ['term' => $term] + $results);
     }
 
-    /** @return array{customers: Collection<int, Customer>, vehicles: Collection<int, Vehicle>} */
+    /** @return array{customers: Collection<int, Customer>, vehicles: Collection<int, Vehicle>, services: Collection<int, ServiceOrder>} */
     private function results(Request $request, string $term): array
     {
         /** @var Employee $employee */
         $employee = $request->attributes->get('employee');
 
-        $customers = RequirePermission::allows($employee, ['musteri.goruntule'])
+        // Tek haneli rakam yalnız servis takip numarasında aranır.
+        $broad = mb_strlen($term) >= 2;
+
+        $customers = $broad && RequirePermission::allows($employee, ['musteri.goruntule'])
             ? $this->customers->query($term)->orderBy('display_name')->limit(self::LIMIT)->get()
             : collect();
 
-        $vehicles = RequirePermission::allows($employee, ['arac.goruntule'])
+        $vehicles = $broad && RequirePermission::allows($employee, ['arac.goruntule'])
             ? $this->vehicles->query($term)->with(['customer:id,display_name', 'brand:id,name', 'vehicleModel:id,name'])->orderBy('plate')->limit(self::LIMIT)->get()
             : collect();
 
-        return ['customers' => $customers, 'vehicles' => $vehicles];
+        $services = RequirePermission::allows($employee, ['servis.goruntule', 'servis.atanan'])
+            ? $this->services->query($term, $employee)->with('vehicle:id,plate')->latest('id')->limit(self::LIMIT)->get()
+            : collect();
+
+        return ['customers' => $customers, 'vehicles' => $vehicles, 'services' => $services];
     }
 }

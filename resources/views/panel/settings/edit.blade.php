@@ -17,6 +17,14 @@
                 <label class="form-check-label" for="technicianLogin">Teknisyenler panele giriş yapabilir</label>
             </div>
         </div>
+        <div class="card-header border-top">Servis kabulü</div>
+        <div class="card-body">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" name="servis_imza_zorunlu" value="1" id="signatureRequired" @checked($signatureRequired)>
+                <label class="form-check-label" for="signatureRequired">Servis kabulünde müşteri imzası zorunlu</label>
+                <div class="form-text">Kapalıyken imza isteğe bağlıdır; tablette parmakla atılır.</div>
+            </div>
+        </div>
         <div class="card-footer text-end"><button type="submit" class="btn btn-primary">Kaydet</button></div>
     </form>
 @endsection

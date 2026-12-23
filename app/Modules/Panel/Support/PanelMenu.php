@@ -23,14 +23,15 @@ class PanelMenu
             ['label' => 'İşlemler', 'items' => [
                 ['label' => 'Müşteriler', 'route' => 'panel.customers.index', 'active' => 'panel.customers.*', 'permissions' => ['musteri.goruntule']],
                 ['label' => 'Araçlar', 'route' => 'panel.vehicles.index', 'active' => 'panel.vehicles.*', 'permissions' => ['arac.goruntule']],
-                ['label' => 'Servis', 'route' => null, 'active' => null, 'permissions' => ['servis.goruntule', 'servis.atanan']],
-                ['label' => 'Randevular', 'route' => null, 'active' => null, 'permissions' => ['randevu.goruntule']],
+                ['label' => 'Servis', 'route' => 'panel.services.index', 'active' => 'panel.services.*', 'permissions' => ['servis.goruntule', 'servis.atanan']],
+                ['label' => 'Randevular', 'route' => 'panel.appointments.index', 'active' => 'panel.appointments.*', 'permissions' => ['randevu.goruntule']],
                 ['label' => 'Stok', 'route' => null, 'active' => null, 'permissions' => ['stok.goruntule']],
                 ['label' => 'Cari ve kasa', 'route' => null, 'active' => null, 'permissions' => ['cari.goruntule']],
                 ['label' => 'Raporlar', 'route' => null, 'active' => null, 'permissions' => ['rapor.servis', 'rapor.finans', 'rapor.stok']],
             ]],
             ['label' => 'Tanımlar', 'items' => [
                 ['label' => 'Araç markaları', 'route' => 'panel.brands.index', 'active' => 'panel.brands.*', 'permissions' => ['arac.yonet']],
+                ['label' => 'İşçilik tanımları', 'route' => 'panel.labor.index', 'active' => 'panel.labor.*', 'permissions' => ['servis.yonet']],
             ]],
             ['label' => 'Yönetim', 'items' => [
                 ['label' => 'Personel', 'route' => 'panel.staff.index', 'active' => 'panel.staff.*', 'permissions' => ['personel.yonet']],

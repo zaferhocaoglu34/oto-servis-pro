@@ -3,11 +3,26 @@
 @section('title', 'Arama')
 
 @section('content')
-    @if (mb_strlen($term) < 2)
-        <p class="text-secondary">Aramak için en az 2 karakter yazın: plaka (34AB), müşteri adı, telefonun son 4 hanesi, müşteri no (M-000123), TC kimlik no veya şasi no.</p>
+    @if (mb_strlen($term) < 2 && ! ctype_digit($term))
+        <p class="text-secondary">Aramak için en az 2 karakter yazın: plaka (34AB), müşteri adı, telefonun son 4 hanesi, müşteri no (M-000123), TC kimlik no, şasi no veya servis takip no (S2026-000123 ya da yalnız 123).</p>
     @else
         <p class="small text-secondary">“{{ $term }}” için sonuçlar (her grupta en fazla 10).</p>
         <div class="row g-3">
+            @if ($services->isNotEmpty())
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">Servisler</div>
+                        <div class="list-group list-group-flush">
+                            @foreach ($services as $order)
+                                <a href="{{ route('panel.services.show', $order) }}" class="list-group-item list-group-item-action">
+                                    <span class="fw-semibold">{{ $order->tracking_no }}</span>
+                                    <span class="small text-secondary">· {{ $order->vehicle?->plateForDisplay() }} · {{ $order->status->label() }}</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            @endif
             <div class="col-lg-6">
                 <div class="card">
                     <div class="card-header">Araçlar</div>

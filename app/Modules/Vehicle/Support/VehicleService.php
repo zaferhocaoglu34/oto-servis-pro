@@ -111,11 +111,11 @@ class VehicleService
     /**
      * Kilometre kaydı. Son kayıttan düşükse onay gerekir ve kayıt "geri km uyarısı" ile işaretlenir.
      */
-    public function recordKm(Vehicle $vehicle, int $km, bool $confirmRollback = false, ?Employee $actor = null): void
+    public function recordKm(Vehicle $vehicle, int $km, bool $confirmRollback = false, ?Employee $actor = null, ?string $sourceType = null, ?int $sourceId = null): void
     {
-        DB::connection(TenantContext::CONNECTION)->transaction(function () use ($vehicle, $km, $confirmRollback, $actor): void {
+        DB::connection(TenantContext::CONNECTION)->transaction(function () use ($vehicle, $km, $confirmRollback, $actor, $sourceType, $sourceId): void {
             $locked = Vehicle::query()->lockForUpdate()->findOrFail($vehicle->id);
-            $this->recordKmLocked($locked, $km, $confirmRollback, $actor);
+            $this->recordKmLocked($locked, $km, $confirmRollback, $actor, $sourceType, $sourceId);
             $vehicle->setRawAttributes($locked->getAttributes(), true);
         });
     }
@@ -181,7 +181,7 @@ class VehicleService
         }
     }
 
-    private function recordKmLocked(Vehicle $locked, int $km, bool $confirmRollback, ?Employee $actor): void
+    private function recordKmLocked(Vehicle $locked, int $km, bool $confirmRollback, ?Employee $actor, ?string $sourceType = null, ?int $sourceId = null): void
     {
         $rollback = $locked->current_km !== null && $km < $locked->current_km;
 
@@ -192,15 +192,16 @@ class VehicleService
             );
         }
 
-        $this->writeKm($locked, $km, $rollback, $actor);
+        $this->writeKm($locked, $km, $rollback, $actor, $sourceType, $sourceId);
     }
 
-    private function writeKm(Vehicle $vehicle, int $km, bool $rollback, ?Employee $actor): void
+    private function writeKm(Vehicle $vehicle, int $km, bool $rollback, ?Employee $actor, ?string $sourceType = null, ?int $sourceId = null): void
     {
         VehicleKmLog::query()->create([
             'vehicle_id' => $vehicle->id,
             'km' => $km,
-            'source_type' => self::KM_SOURCE_MANUAL,
+            'source_type' => $sourceType ?? self::KM_SOURCE_MANUAL,
+            'source_id' => $sourceId,
             'is_rollback_warning' => $rollback,
             'recorded_by' => $actor?->id,
             'recorded_at' => now(),

@@ -14,6 +14,7 @@ class DocumentNumbers
     private const DEFAULTS = [
         'customer' => ['prefix' => 'M-', 'pad' => 6, 'yearly' => false],
         'current_account' => ['prefix' => 'C-', 'pad' => 6, 'yearly' => false],
+        'service_order' => ['prefix' => 'S{yil}-', 'pad' => 6, 'yearly' => true],
     ];
 
     public function __construct(
@@ -41,6 +42,24 @@ class DocumentNumbers
         $prefix = str_replace('{yil}', $year, (string) ($format['prefix'] ?? ''));
 
         return $this->sequences->formatted($key, $prefix, (int) ($format['pad'] ?? 6), $period);
+    }
+
+    /**
+     * Aramada yalnız sıra numarası yazıldığında ("123") olası tam numaralar: yıllık sayaçlarda
+     * bu yıl ve geçen yıl (S2026-000123, S2025-000123), yıllık olmayanlarda tek numara.
+     *
+     * @return list<string>
+     */
+    public function candidates(string $key, int $number): array
+    {
+        $format = $this->format($key);
+        $pad = (int) ($format['pad'] ?? 6);
+        $years = ($format['yearly'] ?? false) ? [(int) now()->format('Y'), (int) now()->format('Y') - 1] : [(int) now()->format('Y')];
+
+        return array_values(array_unique(array_map(
+            fn (int $year) => str_replace('{yil}', (string) $year, (string) ($format['prefix'] ?? '')).str_pad((string) $number, $pad, '0', STR_PAD_LEFT),
+            $years,
+        )));
     }
 
     /** @return array{prefix?: mixed, pad?: mixed, yearly?: mixed} */
