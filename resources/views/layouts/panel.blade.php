@@ -31,13 +31,16 @@
     <div class="flex-grow-1">
         <header class="d-flex flex-wrap gap-2 justify-content-between align-items-center bg-white border-bottom px-4 py-2">
             <span class="fw-semibold">@yield('title')</span>
-            @if (\App\Modules\Panel\Http\Middleware\RequirePermission::allows($currentEmployee, ['musteri.goruntule', 'arac.goruntule']))
+            @if (\App\Modules\Panel\Http\Middleware\RequirePermission::allows($currentEmployee, ['musteri.goruntule', 'arac.goruntule', 'servis.goruntule', 'servis.atanan']))
                 <form method="GET" action="{{ route('panel.search') }}" class="flex-grow-1 mx-lg-4 osp-search" role="search">
                     <input type="search" name="q" value="{{ request()->routeIs('panel.search') ? request('q') : '' }}" class="form-control form-control-sm"
-                           placeholder="Plaka, müşteri adı, telefon veya müşteri no" aria-label="Genel arama" minlength="2" maxlength="100" autocomplete="off">
+                           placeholder="Plaka, müşteri adı, telefon, müşteri no veya servis takip no" aria-label="Genel arama" minlength="2" maxlength="100" autocomplete="off">
                 </form>
             @endif
             <div class="d-flex align-items-center gap-3">
+                @if (\App\Modules\Panel\Http\Middleware\RequirePermission::allows($currentEmployee, ['servis.yonet']) && ! $panelRestricted)
+                    <a href="{{ route('panel.services.create') }}" class="btn btn-sm btn-primary">+ Yeni servis</a>
+                @endif
                 @php($switchable = \App\Modules\Panel\Support\PanelAccess::seesAllBranches($currentEmployee)
                     ? \App\Modules\Core\Models\Branch::query()->where('is_active', true)->orderBy('name')->get()
                     : $currentEmployee->branches()->where('is_active', true)->orderBy('name')->get())
@@ -70,7 +73,7 @@
             @if (session('warning'))
                 <div class="alert alert-warning" role="alert">{{ session('warning') }}</div>
             @endif
-            @foreach (['staff', 'role', 'customer', 'form'] as $key)
+            @foreach (['staff', 'role', 'customer', 'form', 'service', 'line', 'file', 'approval'] as $key)
                 @error($key)<div class="alert alert-danger" role="alert">{{ $message }}</div>@enderror
             @endforeach
             @yield('content')

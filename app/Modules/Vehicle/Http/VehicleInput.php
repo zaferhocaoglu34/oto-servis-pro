@@ -15,31 +15,36 @@ use Illuminate\Validation\Rule;
  */
 final class VehicleInput
 {
-    /** @return array<string, mixed> */
-    public static function validate(Request $request): array
+    /**
+     * @param  string  $prefix  Servis kabul ekranındaki yeni araç alanları için önek (örn. "new_vehicle.").
+     * @return array<string, mixed>
+     */
+    public static function validate(Request $request, string $prefix = ''): array
     {
-        $foreign = $request->boolean('foreign_plate');
+        $p = fn (string $field): string => $prefix.$field;
+        $foreign = $request->boolean($p('foreign_plate'));
 
         $data = $request->validate([
-            'plate' => ['required', 'string', 'max:20', self::plateRule($foreign)],
-            'foreign_plate' => ['nullable', 'boolean'],
-            'brand_id' => ['nullable', 'integer', Rule::exists('tenant.vehicle_brands', 'id')],
-            'model_name' => ['nullable', 'string', 'max:100', 'required_with:model_year'],
-            'model_year' => ['nullable', 'integer', 'min:1950', 'max:'.(now()->year + 1)],
-            'vin' => ['nullable', 'string', 'max:25', self::vinRule()],
-            'engine_no' => ['nullable', 'string', 'max:30'],
-            'fuel_type' => ['nullable', Rule::enum(FuelType::class)],
-            'transmission' => ['nullable', Rule::enum(Transmission::class)],
-            'color' => ['nullable', 'string', 'max:40'],
-            'current_km' => ['nullable', 'integer', 'min:0', 'max:3000000'],
-            'notes' => ['nullable', 'string', 'max:2000'],
+            $p('plate') => ['required', 'string', 'max:20', self::plateRule($foreign)],
+            $p('foreign_plate') => ['nullable', 'boolean'],
+            $p('brand_id') => ['nullable', 'integer', Rule::exists('tenant.vehicle_brands', 'id')],
+            $p('model_name') => ['nullable', 'string', 'max:100', 'required_with:'.$p('model_year')],
+            $p('model_year') => ['nullable', 'integer', 'min:1950', 'max:'.(now()->year + 1)],
+            $p('vin') => ['nullable', 'string', 'max:25', self::vinRule()],
+            $p('engine_no') => ['nullable', 'string', 'max:30'],
+            $p('fuel_type') => ['nullable', Rule::enum(FuelType::class)],
+            $p('transmission') => ['nullable', Rule::enum(Transmission::class)],
+            $p('color') => ['nullable', 'string', 'max:40'],
+            $p('current_km') => ['nullable', 'integer', 'min:0', 'max:3000000'],
+            $p('notes') => ['nullable', 'string', 'max:2000'],
         ], [
-            'model_name.required_with' => 'Model yılı girildiyse model de yazılmalıdır.',
-        ], [
-            'plate' => 'plaka', 'brand_id' => 'marka', 'model_name' => 'model', 'model_year' => 'model yılı',
-            'vin' => 'şasi no', 'engine_no' => 'motor no', 'fuel_type' => 'yakıt', 'transmission' => 'vites',
-            'color' => 'renk', 'current_km' => 'kilometre', 'notes' => 'not',
-        ]);
+            $p('model_name').'.required_with' => 'Model yılı girildiyse model de yazılmalıdır.',
+        ], array_combine(
+            array_map($p, ['plate', 'brand_id', 'model_name', 'model_year', 'vin', 'engine_no', 'fuel_type', 'transmission', 'color', 'current_km', 'notes']),
+            ['plaka', 'marka', 'model', 'model yılı', 'şasi no', 'motor no', 'yakıt', 'vites', 'renk', 'kilometre', 'not'],
+        ));
+
+        $data = $prefix === '' ? $data : (array) data_get($data, rtrim($prefix, '.'), []);
 
         $data['plate'] = PlateNumber::normalize($data['plate']);
         $data['vin'] = isset($data['vin']) && $data['vin'] !== '' ? PlateNumber::normalizeVin($data['vin']) : null;

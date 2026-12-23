@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Appointment\Http\Controllers\AppointmentController;
 use App\Modules\Core\Http\Controllers\BranchController;
 use App\Modules\Core\Http\Controllers\EmployeeController;
 use App\Modules\Core\Http\Controllers\RoleController;
@@ -14,6 +15,11 @@ use App\Modules\Panel\Http\Controllers\ProfileController;
 use App\Modules\Panel\Http\Controllers\SearchController;
 use App\Modules\Provisioning\Http\Controllers\Public\InvitationController;
 use App\Modules\Provisioning\Http\Controllers\Public\RegistrationController;
+use App\Modules\Service\Http\Controllers\LaborController;
+use App\Modules\Service\Http\Controllers\ServiceApprovalController;
+use App\Modules\Service\Http\Controllers\ServiceDocumentController;
+use App\Modules\Service\Http\Controllers\ServiceLineController;
+use App\Modules\Service\Http\Controllers\ServiceOrderController;
 use App\Modules\Vehicle\Http\Controllers\VehicleBrandController;
 use App\Modules\Vehicle\Http\Controllers\VehicleController;
 use Illuminate\Support\Facades\Route;
@@ -75,7 +81,7 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                 Route::post('/profil/iki-adimli', [ProfileController::class, 'enableTwoFactor'])->name('profile.two-factor.enable');
                 Route::delete('/profil/iki-adimli', [ProfileController::class, 'disableTwoFactor'])->name('profile.two-factor.disable');
 
-                Route::get('/ara', SearchController::class)->middleware('izin:musteri.goruntule|arac.goruntule')->name('search');
+                Route::get('/ara', SearchController::class)->middleware('izin:musteri.goruntule|arac.goruntule|servis.goruntule|servis.atanan')->name('search');
 
                 // Müşteriler (Aşama 5)
                 Route::middleware('izin:musteri.goruntule')->group(function (): void {
@@ -111,6 +117,50 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                     Route::post('/tanimlar/markalar/{brand}/modeller/{model}/durum', [VehicleBrandController::class, 'toggleModel'])->name('brands.models.toggle');
                 });
                 Route::get('/araclar/{vehicle}', [VehicleController::class, 'show'])->middleware('izin:arac.goruntule')->name('vehicles.show');
+
+                // Servis kabul ve takip (Aşama 6). Kayda erişim ayrıca ServiceOrder::visibleTo ile denetlenir.
+                Route::get('/servisler', [ServiceOrderController::class, 'index'])->middleware('izin:servis.goruntule|servis.atanan')->name('services.index');
+                Route::middleware('izin:servis.yonet')->group(function (): void {
+                    Route::get('/servisler/yeni', [ServiceOrderController::class, 'create'])->name('services.create');
+                    Route::get('/servisler/arac-bul', [ServiceOrderController::class, 'lookupVehicle'])->name('services.lookup-vehicle');
+                    Route::post('/servisler', [ServiceOrderController::class, 'store'])->name('services.store');
+                    Route::get('/servisler/{order}/duzenle', [ServiceOrderController::class, 'edit'])->name('services.edit');
+                    Route::put('/servisler/{order}', [ServiceOrderController::class, 'update'])->name('services.update');
+                    Route::post('/servisler/{order}/onay', [ServiceApprovalController::class, 'store'])->name('services.approvals.store');
+                    Route::post('/servisler/{order}/onay/{approval}', [ServiceApprovalController::class, 'respond'])->scopeBindings()->name('services.approvals.respond');
+                    Route::post('/servisler/{order}/satirlar/{line}/ata', [ServiceLineController::class, 'assign'])->scopeBindings()->name('services.lines.assign');
+                    Route::post('/servisler/{order}/satirlar/{line}/iptal', [ServiceLineController::class, 'cancel'])->scopeBindings()->name('services.lines.cancel');
+
+                    Route::get('/tanimlar/iscilik', [LaborController::class, 'index'])->name('labor.index');
+                    Route::post('/tanimlar/iscilik', [LaborController::class, 'store'])->name('labor.store');
+                    Route::post('/tanimlar/iscilik/kategoriler', [LaborController::class, 'storeCategory'])->name('labor.categories.store');
+                    Route::put('/tanimlar/iscilik/{definition}', [LaborController::class, 'update'])->name('labor.update');
+                    Route::post('/tanimlar/iscilik/{definition}/durum', [LaborController::class, 'toggle'])->name('labor.toggle');
+                });
+                Route::middleware('izin:servis.goruntule|servis.atanan')->group(function (): void {
+                    Route::get('/servisler/{order}', [ServiceOrderController::class, 'show'])->name('services.show');
+                    Route::get('/servisler/{order}/yazdir', [ServiceOrderController::class, 'print'])->name('services.print');
+                    Route::get('/belgeler/{document}', [ServiceDocumentController::class, 'show'])->middleware('signed')->name('documents.show');
+                });
+                Route::middleware('izin:servis.yonet|servis.atanan')->group(function (): void {
+                    Route::post('/servisler/{order}/durum', [ServiceOrderController::class, 'transition'])->name('services.transition');
+                    Route::post('/servisler/{order}/tespit', [ServiceOrderController::class, 'diagnosis'])->name('services.diagnosis');
+                    Route::post('/servisler/{order}/satirlar', [ServiceLineController::class, 'store'])->name('services.lines.store');
+                    Route::put('/servisler/{order}/satirlar/{line}', [ServiceLineController::class, 'update'])->scopeBindings()->name('services.lines.update');
+                    Route::delete('/servisler/{order}/satirlar/{line}', [ServiceLineController::class, 'destroy'])->scopeBindings()->name('services.lines.destroy');
+                    Route::post('/servisler/{order}/dosyalar', [ServiceDocumentController::class, 'store'])->name('services.documents.store');
+                    Route::delete('/servisler/{order}/dosyalar/{document}', [ServiceDocumentController::class, 'destroy'])->scopeBindings()->name('services.documents.destroy');
+                });
+
+                // Randevular (Aşama 6)
+                Route::get('/randevular', [AppointmentController::class, 'index'])->middleware('izin:randevu.goruntule')->name('appointments.index');
+                Route::middleware('izin:randevu.yonet')->group(function (): void {
+                    Route::get('/randevular/yeni', [AppointmentController::class, 'create'])->name('appointments.create');
+                    Route::post('/randevular', [AppointmentController::class, 'store'])->name('appointments.store');
+                    Route::get('/randevular/{appointment}/duzenle', [AppointmentController::class, 'edit'])->name('appointments.edit');
+                    Route::put('/randevular/{appointment}', [AppointmentController::class, 'update'])->name('appointments.update');
+                    Route::post('/randevular/{appointment}/durum', [AppointmentController::class, 'status'])->name('appointments.status');
+                });
 
                 Route::prefix('yonetim')->middleware('izin:personel.yonet')->group(function (): void {
                     Route::get('/personel', [EmployeeController::class, 'index'])->name('staff.index');

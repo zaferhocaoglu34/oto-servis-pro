@@ -12,11 +12,11 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * İşletme ayarları (Aşama 4): güvenlik ve personel girişi. Diğer ayarlar ilgili modüllerle gelir.
+ * İşletme ayarları: güvenlik ve personel girişi (Aşama 4), servis kabulü (Aşama 6). Diğer ayarlar ilgili modüllerle gelir.
  */
 class SettingsController extends Controller
 {
-    private const KEYS = [TenantSettings::REQUIRE_TWO_FACTOR, TenantSettings::TECHNICIAN_LOGIN];
+    private const KEYS = [TenantSettings::REQUIRE_TWO_FACTOR, TenantSettings::TECHNICIAN_LOGIN, TenantSettings::SERVICE_SIGNATURE_REQUIRED];
 
     public function __construct(
         private readonly TenantSettings $settings,
@@ -28,6 +28,7 @@ class SettingsController extends Controller
         return view('panel.settings.edit', [
             'requireTwoFactor' => $this->settings->bool(TenantSettings::REQUIRE_TWO_FACTOR),
             'technicianLogin' => $this->settings->bool(TenantSettings::TECHNICIAN_LOGIN),
+            'signatureRequired' => $this->settings->bool(TenantSettings::SERVICE_SIGNATURE_REQUIRED),
         ]);
     }
 

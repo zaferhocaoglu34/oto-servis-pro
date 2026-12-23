@@ -15,6 +15,9 @@ class TenantSettings
 
     public const REQUIRE_TWO_FACTOR = 'guvenlik.iki_adimli_zorunlu';
 
+    /** Servis kabulünde müşteri imzası zorunlu mu (Aşama 6, varsayılan kapalı). */
+    public const SERVICE_SIGNATURE_REQUIRED = 'servis.imza_zorunlu';
+
     public function get(string $key, mixed $default = null): mixed
     {
         $setting = Setting::query()->where('key', $key)->first();

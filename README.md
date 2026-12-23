@@ -37,6 +37,14 @@ app/Modules/
   Vehicle/             Araç kartı (Aşama 5): plaka, şasi, km geçmişi, sahiplik devri, marka/model tanımları
     Support/           VehicleService, VehicleSearch, VehicleCatalog, PlateNumber
     Http/              Araç ve marka/model ekranları
+  Service/             Servis kabul ve takip (Aşama 6): servis kaydı, durum makinesi, satırlar, müşteri onayı, işçilik tanımları
+    Enums/             ServiceStatus (geçiş tablosu), LineType, LineStatus, ApprovalStatus, ApprovalChannel, ServicePriority
+    Models/            ServiceOrder, ServiceOrderItem, ServiceOrderStatusHistory, ServiceInspection, ServiceApproval, LaborCategory, LaborDefinition
+    Support/           ServiceIntake (kabul), ServiceStateMachine (geçişler), ServiceLines, ServiceApprovals, ServiceSearch,
+                       ServicePermissions, ServiceHistory, LaborCatalog
+    Events/            ServiceStatusChanged (commit sonrası; WhatsApp bildirimi Aşama 10'da bağlanacak)
+    Http/Controllers/  Servis, satır, onay, dosya ve işçilik ekranları
+  Appointment/         Randevular (Aşama 6): gün/hafta takvimi, servise dönüştürme
   Accounting/          Cari hesaplar (Aşama 5'te yalnız müşteri carisinin açılışı; hareketler Aşama 8)
   Panel/               İşletme paneli (Aşama 4): giriş, parola sıfırlama, 2FA, profil, menü, şube seçimi
     Http/Middleware/   AuthenticatePanelUser (panel.auth), RequirePermission (izin:...)
@@ -154,6 +162,18 @@ Her işletmenin paneli kendi adresindedir: `https://<alt-alan>.<alan adı>/giris
 - **Araç:** plaka büyük harfe ve boşluksuz biçime çevrilir, Türkiye plaka kuralı denetlenir ("Yabancı/özel plaka" kutusu kuralı atlar). Aynı plaka işletmede bir kez kayıtlıdır; veritabanındaki benzersiz sütun paralel kayıtta da ikinciyi engeller. Km düşüşü onay ister ve geçmişte işaretlenir. Sahiplik devri geçmişte tutulur.
 - **Marka/model:** markalar platformdan gelir, işletme kendi markasını ekleyebilir; modeller işletmede ilk kullanımda oluşur.
 - **Genel arama:** üst çubuktan plaka, şasi no öneki, ad/soyad/ünvan öneki, telefonun tamamı ya da son haneleri, müşteri no (`m12` → M-000012) ve TCKN ile arar. Sorgular indeks kullanır (10.000 müşterilik testte doğrulanır).
+
+## Servis kabul ve takip (Aşama 6)
+
+- **Kabul:** plaka aranır; kayıtlı araç, kayıtlı müşteriye yeni araç ya da yeni müşteri + yeni araç tek ekranda ve tek transaction'da açılır. Giriş km'si araç km geçmişine servis kaynağıyla yazılır; düşük km onay ister. Aracın açık servisi varsa uyarı ve onay kutusu çıkar.
+- **Ön kontrol:** 14 bölgeli araç krokisinde 4 hasar türü, yakıt seviyesi (0–8), bırakılan eşyalar ve tablette parmakla müşteri imzası. İmza ayarla (`servis.imza_zorunlu`) zorunlu yapılabilir.
+- **Takip no:** `S2026-000001` biçiminde, her yıl yeniden başlar; sayaç satırı iş transaction'ından önce hazırlanır, paralel kabulde numaralar boşluksuz ve tekildir.
+- **Durumlar:** Araç kabul → Arıza tespit → Müşteri onayı → İşlemde → Parça bekleniyor → Kalite kontrol → Teslime hazır → Teslim edildi (+ İptal). Ara adımlar atlanabilir; izinli geri adımlar: İşlemde → Müşteri onayı, Kalite kontrol → İşlemde, Teslime hazır → İşlemde. Her geçiş geçmişe ve işlem günlüğüne yazılır; aynı anda yapılan iki değişiklikten yalnız biri kazanır (`lock_version`).
+- **Satırlar:** işçilik, parça ve dış hizmet satırları fiyatsız taslak olarak eklenir, müşteri onayıyla ya da doğrudan "İşlemde"ye geçişte kesinleşir. Taslak satır varken servis "Teslime hazır" olmaz. Teknisyen satır bazında atanır.
+- **Yetki:** teknisyen yalnız bir satırına atandığı servisi görür ve atölye durumlarına (tespit, işlemde, parça, kalite) geçirir; şubeye bağlı personel yalnız kendi şubelerinin servis ve randevularını görür, sahip ve yönetici hepsini.
+- **Dosyalar:** JPEG, PNG, WebP ve PDF; tür dosya içeriğinden anlaşılır. Dosya başına 15 MB, servis başına 40 dosya. Fotoğraflar uzun kenarı 2000 px olacak şekilde küçültülüp EXIF'siz JPEG'e çevrilir. Dosyalar işletmenin kendi diskindedir ve yalnız 5 dakikalık imzalı bağlantıyla, servisi görebilen personele açılır.
+- **Randevu:** kayıtlı araç ya da iletişim bilgisiyle alınır, gün ve hafta görünümünde listelenir, tek tıkla servise dönüşür. Kapasite sınırı yoktur.
+- **Fiyat yok:** ücret, cari borç ve ödeme Aşama 8'de "Teslime hazır / Teslim edildi" adımlarına eklenecek.
 
 ## Temel kurallar
 

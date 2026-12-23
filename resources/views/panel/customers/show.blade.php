@@ -70,9 +70,14 @@
                 </div>
             </div>
 
-            <div class="card">
-                <div class="card-header">Servis geçmişi ve cari ekstre</div>
-                <div class="card-body small text-secondary">Servis kayıtları ve cari hareketleri sonraki aşamalarda bu karta eklenecek.</div>
+            @include('panel.services._history', [
+                'orders' => \App\Modules\Service\Support\ServiceHistory::forCustomer($currentEmployee, $customer->id),
+                'showPlate' => true,
+            ])
+
+            <div class="card mt-3">
+                <div class="card-header">Cari ekstre</div>
+                <div class="card-body small text-secondary">Cari hareketleri sonraki aşamalarda bu karta eklenecek.</div>
             </div>
         </div>
 
