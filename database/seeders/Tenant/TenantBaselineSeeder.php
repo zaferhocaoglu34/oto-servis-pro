@@ -34,6 +34,7 @@ class TenantBaselineSeeder extends Seeder
             'service_order' => ['prefix' => 'S{yil}-', 'pad' => 6, 'yearly' => true],
             'payment' => ['prefix' => 'T{yil}-', 'pad' => 6, 'yearly' => true],
             'stock_count' => ['prefix' => 'SY{yil}-', 'pad' => 4, 'yearly' => true],
+            'stock_transfer' => ['prefix' => 'TR{yil}-', 'pad' => 4, 'yearly' => true],
         ], 'type' => SettingType::Json],
     ];
 

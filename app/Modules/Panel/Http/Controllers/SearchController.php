@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\Employee;
 use App\Modules\Customer\Models\Customer;
 use App\Modules\Customer\Support\CustomerSearch;
+use App\Modules\Inventory\Models\Product;
+use App\Modules\Inventory\Support\ProductSearch;
 use App\Modules\Panel\Http\Middleware\RequirePermission;
 use App\Modules\Service\Models\ServiceOrder;
 use App\Modules\Service\Support\ServiceSearch;
@@ -17,7 +19,8 @@ use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * Üst çubuktaki genel arama: plaka, müşteri adı/ünvanı, telefon, müşteri no, TCKN, şasi no, servis takip no.
+ * Üst çubuktaki genel arama: plaka, müşteri adı/ünvanı, telefon, müşteri no, TCKN, şasi no, servis takip no;
+ * stok yetkisiyle stok kodu, barkod, OEM no ve ürün adı (Aşama 7).
  * Sonuçlar kullanıcının izinlerine göre süzülür; yalnız bu işletmenin veritabanında aranır.
  */
 class SearchController extends Controller
@@ -35,7 +38,7 @@ class SearchController extends Controller
         $validated = $request->validate(['q' => ['nullable', 'string', 'max:100']]);
         $term = trim((string) ($validated['q'] ?? ''));
         // Yalnız rakamdan oluşan kısa arama servis takip numarasının sıra kısmıdır (örn. "7").
-        $results = mb_strlen($term) >= 2 || ctype_digit($term) ? $this->results($request, $term) : ['customers' => collect(), 'vehicles' => collect(), 'services' => collect()];
+        $results = mb_strlen($term) >= 2 || ctype_digit($term) ? $this->results($request, $term) : ['customers' => collect(), 'vehicles' => collect(), 'services' => collect(), 'products' => collect()];
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -51,13 +54,16 @@ class SearchController extends Controller
                     'label' => $o->tracking_no, 'detail' => trim(($o->vehicle?->plateForDisplay() ?? '').' · '.$o->status->label(), ' ·'),
                     'url' => route('panel.services.show', $o),
                 ])->values(),
+                'products' => $results['products']->map(fn (Product $p) => [
+                    'label' => $p->sku, 'detail' => $p->name, 'url' => route('panel.stock.products.show', $p),
+                ])->values(),
             ]);
         }
 
         return view('panel.search', ['term' => $term] + $results);
     }
 
-    /** @return array{customers: Collection<int, Customer>, vehicles: Collection<int, Vehicle>, services: Collection<int, ServiceOrder>} */
+    /** @return array{customers: Collection<int, Customer>, vehicles: Collection<int, Vehicle>, services: Collection<int, ServiceOrder>, products: Collection<int, Product>} */
     private function results(Request $request, string $term): array
     {
         /** @var Employee $employee */
@@ -78,6 +84,10 @@ class SearchController extends Controller
             ? $this->services->query($term, $employee)->with('vehicle:id,plate')->latest('id')->limit(self::LIMIT)->get()
             : collect();
 
-        return ['customers' => $customers, 'vehicles' => $vehicles, 'services' => $services];
+        $products = $broad && RequirePermission::allows($employee, ['stok.goruntule'])
+            ? ProductSearch::query($term)->orderBy('name')->limit(self::LIMIT)->get()
+            : collect();
+
+        return ['customers' => $customers, 'vehicles' => $vehicles, 'services' => $services, 'products' => $products];
     }
 }

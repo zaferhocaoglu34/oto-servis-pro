@@ -183,7 +183,7 @@ class ServiceOrderController extends Controller
 
         $order->load([
             'vehicle.brand', 'vehicle.vehicleModel', 'customer', 'branch', 'advisor', 'appointment',
-            'items.technician', 'items.laborDefinition', 'history.employee', 'inspection', 'approvals.recorder',
+            'items.technician', 'items.laborDefinition', 'items.product', 'items.warehouse', 'history.employee', 'inspection', 'approvals.recorder',
             'documents' => fn ($q) => $q->where('category', '!=', DocumentCategory::Signature->value),
         ]);
 

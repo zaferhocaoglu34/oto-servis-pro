@@ -6,6 +6,13 @@ use App\Modules\Core\Http\Controllers\EmployeeController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\SettingsController;
 use App\Modules\Customer\Http\Controllers\CustomerController;
+use App\Modules\Inventory\Http\Controllers\MovementController;
+use App\Modules\Inventory\Http\Controllers\ProductController;
+use App\Modules\Inventory\Http\Controllers\PurchaseController;
+use App\Modules\Inventory\Http\Controllers\StockCountController;
+use App\Modules\Inventory\Http\Controllers\SupplierController;
+use App\Modules\Inventory\Http\Controllers\TransferController;
+use App\Modules\Inventory\Http\Controllers\WarehouseController;
 use App\Modules\Panel\Http\Controllers\Auth\LoginController;
 use App\Modules\Panel\Http\Controllers\Auth\PasswordResetController;
 use App\Modules\Panel\Http\Controllers\Auth\TwoFactorChallengeController;
@@ -81,7 +88,7 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                 Route::post('/profil/iki-adimli', [ProfileController::class, 'enableTwoFactor'])->name('profile.two-factor.enable');
                 Route::delete('/profil/iki-adimli', [ProfileController::class, 'disableTwoFactor'])->name('profile.two-factor.disable');
 
-                Route::get('/ara', SearchController::class)->middleware('izin:musteri.goruntule|arac.goruntule|servis.goruntule|servis.atanan')->name('search');
+                Route::get('/ara', SearchController::class)->middleware('izin:musteri.goruntule|arac.goruntule|servis.goruntule|servis.atanan|stok.goruntule')->name('search');
 
                 // Müşteriler (Aşama 5)
                 Route::middleware('izin:musteri.goruntule')->group(function (): void {
@@ -143,6 +150,7 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                     Route::get('/belgeler/{document}', [ServiceDocumentController::class, 'show'])->middleware('signed')->name('documents.show');
                 });
                 Route::middleware('izin:servis.yonet|servis.atanan')->group(function (): void {
+                    Route::get('/servisler/{order}/urun-bul', [ServiceLineController::class, 'products'])->name('services.lines.products');
                     Route::post('/servisler/{order}/durum', [ServiceOrderController::class, 'transition'])->name('services.transition');
                     Route::post('/servisler/{order}/tespit', [ServiceOrderController::class, 'diagnosis'])->name('services.diagnosis');
                     Route::post('/servisler/{order}/satirlar', [ServiceLineController::class, 'store'])->name('services.lines.store');
@@ -150,6 +158,61 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                     Route::delete('/servisler/{order}/satirlar/{line}', [ServiceLineController::class, 'destroy'])->scopeBindings()->name('services.lines.destroy');
                     Route::post('/servisler/{order}/dosyalar', [ServiceDocumentController::class, 'store'])->name('services.documents.store');
                     Route::delete('/servisler/{order}/dosyalar/{document}', [ServiceDocumentController::class, 'destroy'])->scopeBindings()->name('services.documents.destroy');
+                });
+
+                // Parça ve stok (Aşama 7). Maliyet alanları ayrıca maliyet.goruntule ister.
+                Route::prefix('stok')->name('stock.')->group(function (): void {
+                    Route::middleware('izin:stok.yonet')->group(function (): void {
+                        Route::get('/urunler/yeni', [ProductController::class, 'create'])->name('products.create');
+                        Route::post('/urunler', [ProductController::class, 'store'])->name('products.store');
+                        Route::get('/urunler/{product}/duzenle', [ProductController::class, 'edit'])->name('products.edit');
+                        Route::put('/urunler/{product}', [ProductController::class, 'update'])->name('products.update');
+                        Route::post('/urunler/{product}/durum', [ProductController::class, 'toggle'])->name('products.toggle');
+                        Route::delete('/urunler/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+                        Route::post('/kategoriler', [ProductController::class, 'storeCategory'])->name('categories.store');
+
+                        Route::post('/depolar', [WarehouseController::class, 'store'])->name('warehouses.store');
+                        Route::put('/depolar/{warehouse}', [WarehouseController::class, 'update'])->name('warehouses.update');
+
+                        Route::get('/tedarikciler', [SupplierController::class, 'index'])->name('suppliers.index');
+                        Route::get('/tedarikciler/yeni', [SupplierController::class, 'create'])->name('suppliers.create');
+                        Route::post('/tedarikciler', [SupplierController::class, 'store'])->name('suppliers.store');
+                        Route::get('/tedarikciler/{supplier}/duzenle', [SupplierController::class, 'edit'])->name('suppliers.edit');
+                        Route::put('/tedarikciler/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
+                        Route::delete('/tedarikciler/{supplier}', [SupplierController::class, 'destroy'])->name('suppliers.destroy');
+
+                        Route::get('/transferler', [TransferController::class, 'index'])->name('transfers.index');
+                        Route::get('/transferler/yeni', [TransferController::class, 'create'])->name('transfers.create');
+                        Route::post('/transferler', [TransferController::class, 'store'])->name('transfers.store');
+                        Route::get('/transferler/{transfer}', [TransferController::class, 'show'])->name('transfers.show');
+
+                        Route::middleware('izin:maliyet.goruntule')->group(function (): void {
+                            Route::get('/alislar', [PurchaseController::class, 'index'])->name('purchases.index');
+                            Route::get('/alislar/yeni', [PurchaseController::class, 'create'])->name('purchases.create');
+                            Route::post('/alislar', [PurchaseController::class, 'store'])->name('purchases.store');
+                            Route::get('/alislar/{purchase}', [PurchaseController::class, 'show'])->name('purchases.show');
+                            Route::get('/alislar/{purchase}/duzenle', [PurchaseController::class, 'edit'])->name('purchases.edit');
+                            Route::put('/alislar/{purchase}', [PurchaseController::class, 'update'])->name('purchases.update');
+                            Route::post('/alislar/{purchase}/kesinlestir', [PurchaseController::class, 'post'])->name('purchases.post');
+                            Route::post('/alislar/{purchase}/iptal', [PurchaseController::class, 'cancel'])->name('purchases.cancel');
+                        });
+                    });
+                    Route::middleware('izin:stok.sayim')->group(function (): void {
+                        Route::get('/sayimlar', [StockCountController::class, 'index'])->name('counts.index');
+                        Route::post('/sayimlar', [StockCountController::class, 'store'])->name('counts.store');
+                        Route::get('/sayimlar/{count}', [StockCountController::class, 'show'])->name('counts.show');
+                        Route::put('/sayimlar/{count}', [StockCountController::class, 'update'])->name('counts.update');
+                        Route::post('/sayimlar/{count}/tamamla', [StockCountController::class, 'complete'])->name('counts.complete');
+                        Route::post('/sayimlar/{count}/iptal', [StockCountController::class, 'cancel'])->name('counts.cancel');
+                        Route::post('/urunler/{product}/duzeltme', [ProductController::class, 'adjust'])->name('products.adjust');
+                    });
+                    Route::middleware('izin:stok.goruntule')->group(function (): void {
+                        Route::get('/', [ProductController::class, 'index'])->name('products.index');
+                        Route::get('/kritik', [ProductController::class, 'critical'])->name('products.critical');
+                        Route::get('/hareketler', [MovementController::class, 'index'])->name('movements.index');
+                        Route::get('/depolar', [WarehouseController::class, 'index'])->name('warehouses.index');
+                        Route::get('/urunler/{product}', [ProductController::class, 'show'])->name('products.show');
+                    });
                 });
 
                 // Randevular (Aşama 6)

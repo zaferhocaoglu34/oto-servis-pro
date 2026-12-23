@@ -30,9 +30,10 @@ class TenantSchemaTest extends TestCase
         // Servis (8)
         'labor_categories', 'labor_definitions', 'service_orders', 'service_order_items',
         'service_order_status_history', 'service_inspections', 'service_approvals', 'appointments',
-        // Stok (11)
+        // Stok (13; transfer tabloları Aşama 7'de eklendi)
         'units', 'product_categories', 'products', 'warehouses', 'product_stocks', 'stock_movements',
         'suppliers', 'purchase_invoices', 'purchase_invoice_items', 'stock_counts', 'stock_count_items',
+        'stock_transfers', 'stock_transfer_items',
         // Cari ve kasa (5)
         'current_accounts', 'account_transactions', 'cash_accounts', 'payments', 'cash_movements',
     ];
@@ -52,23 +53,23 @@ class TenantSchemaTest extends TestCase
         $migrator = app(TenantMigrator::class);
 
         $applied = $migrator->migrate($tenant);
-        $this->assertCount(8, $applied);
+        $this->assertCount(9, $applied);
         $this->assertEqualsCanonicalizing([...self::TABLES, 'migrations'], $this->tables($tenant));
 
         $record = TenantDatabaseConnection::query()->where('tenant_id', $tenant->id)->firstOrFail();
         $this->assertSame(MigrationStatus::UpToDate, $record->migration_status);
-        $this->assertSame('2026_12_23_100000_add_delivery_fields_to_service_orders', $record->schema_version);
+        $this->assertSame('2026_12_24_100000_create_stock_transfer_tables', $record->schema_version);
         $this->assertNotNull($record->migrated_at);
 
         $this->assertSame([], $migrator->migrate($tenant), 'İkinci çalıştırmada uygulanacak migration kalmamalı.');
 
-        $this->assertCount(8, $migrator->reset($tenant));
+        $this->assertCount(9, $migrator->reset($tenant));
         $this->assertSame(['migrations'], $this->tables($tenant));
         $this->assertSame([], $this->triggers($tenant), 'Geri almada tetikleyiciler de silinmeli.');
         $this->assertSame(MigrationStatus::Pending, $record->fresh()->migration_status);
 
-        $this->assertCount(8, $migrator->migrate($tenant));
-        $this->assertCount(45, $this->tables($tenant));
+        $this->assertCount(9, $migrator->migrate($tenant));
+        $this->assertCount(47, $this->tables($tenant));
     }
 
     public function test_failed_migration_is_recorded_on_the_master_connection_record(): void

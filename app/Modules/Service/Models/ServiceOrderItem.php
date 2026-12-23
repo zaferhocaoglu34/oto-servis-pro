@@ -3,6 +3,9 @@
 namespace App\Modules\Service\Models;
 
 use App\Modules\Core\Models\Employee;
+use App\Modules\Inventory\Models\Product;
+use App\Modules\Inventory\Models\Unit;
+use App\Modules\Inventory\Models\Warehouse;
 use App\Modules\Service\Enums\LineStatus;
 use App\Modules\Service\Enums\LineType;
 use App\Modules\Tenancy\Models\TenantModel;
@@ -10,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Servis satırı. Bu aşamada fiyat alanları 0 yazılır ve gösterilmez (fiyatlandırma Aşama 8).
+ * Parça satırı ürüne bağlıysa onayda stoktan düşer; unit_cost çıkış maliyetidir (yalnız maliyet yetkisiyle görünür).
  *
  * @property LineType $line_type
  * @property LineStatus $status
@@ -20,12 +24,15 @@ class ServiceOrderItem extends TenantModel
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['unit_cost'];
+
     protected function casts(): array
     {
         return [
             'line_type' => LineType::class,
             'status' => LineStatus::class,
             'quantity' => 'decimal:3',
+            'unit_cost' => 'decimal:4',
             'confirmed_at' => 'datetime',
         ];
     }
@@ -40,6 +47,24 @@ class ServiceOrderItem extends TenantModel
     public function technician(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'technician_id')->withTrashed();
+    }
+
+    /** @return BelongsTo<Product, $this> */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class)->withTrashed();
+    }
+
+    /** @return BelongsTo<Warehouse, $this> */
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
+    }
+
+    /** @return BelongsTo<Unit, $this> */
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class);
     }
 
     /** @return BelongsTo<LaborDefinition, $this> */

@@ -6,6 +6,8 @@ use App\Modules\Core\Exceptions\BusinessRuleViolation;
 use App\Modules\Core\Models\Employee;
 use App\Modules\Core\Support\ActivityLogger;
 use App\Modules\Core\Support\TenantSettings;
+use App\Modules\Inventory\Support\Quantity;
+use App\Modules\Inventory\Support\ServiceStock;
 use App\Modules\Service\Enums\LineStatus;
 use App\Modules\Service\Enums\LineType;
 use App\Modules\Service\Models\LaborDefinition;
@@ -26,10 +28,14 @@ class ServiceLines
         private readonly ServiceStateMachine $machine,
         private readonly ActivityLogger $activity,
         private readonly TenantSettings $settings,
+        private readonly ServiceStock $stock,
     ) {}
 
     /**
-     * @param  array{line_type: string, labor_definition_id?: int|null, description?: string|null, quantity: string, technician_id?: int|null}  $data
+     * Parça satırı ürün kartına bağlanabilir (Aşama 7): açıklama ürün adı, birim ürün birimi olur; depo
+     * servisin şubesinin deposudur (boşsa varsayılan depo). Stok satır onaylanınca düşer.
+     *
+     * @param  array{line_type: string, labor_definition_id?: int|null, product_id?: int|null, warehouse_id?: int|null, description?: string|null, quantity: string, technician_id?: int|null}  $data
      */
     public function add(ServiceOrder $order, array $data, Employee $actor): ServiceOrderItem
     {
@@ -44,7 +50,19 @@ class ServiceLines
                 throw new BusinessRuleViolation('Bu işçilik pasif; başka bir işçilik seçin.', 'labor_definition_id');
             }
 
-            $description = trim((string) ($data['description'] ?? '')) ?: $definition?->name;
+            $product = null;
+            $warehouseId = null;
+
+            if ($type === LineType::Part && ! empty($data['product_id'])) {
+                ['product' => $product, 'warehouse_id' => $warehouseId] = $this->stock->resolveForLine(
+                    (int) $data['product_id'],
+                    empty($data['warehouse_id']) ? null : (int) $data['warehouse_id'],
+                    (int) $locked->branch_id,
+                );
+                $data['quantity'] = Quantity::positive($data['quantity'], $product->unit, 'quantity');
+            }
+
+            $description = trim((string) ($data['description'] ?? '')) ?: ($definition->name ?? $product->name ?? null);
 
             if ($description === null || $description === '') {
                 throw new BusinessRuleViolation('Satır açıklaması yazın veya bir işçilik seçin.', 'description');
@@ -57,11 +75,14 @@ class ServiceLines
                 'service_order_id' => $locked->id,
                 'line_type' => $type,
                 'labor_definition_id' => $definition?->id,
+                'product_id' => $product?->id,
+                'warehouse_id' => $warehouseId,
+                'unit_id' => $product?->unit_id,
                 'description' => mb_substr($description, 0, 255),
                 'quantity' => $data['quantity'],
                 // Fiyatlandırma Aşama 8'de; şemadaki zorunlu tutar alanları 0 yazılır.
                 'unit_price' => '0',
-                'vat_rate' => $definition !== null ? $definition->vat_rate : (string) $this->settings->get(self::DEFAULT_VAT_SETTING, 20),
+                'vat_rate' => $definition !== null ? $definition->vat_rate : ($product !== null ? (string) $product->getRawOriginal('vat_rate') : (string) $this->settings->get(self::DEFAULT_VAT_SETTING, 20)),
                 'price_includes_vat' => true,
                 'line_subtotal' => '0',
                 'line_vat' => '0',
@@ -73,7 +94,7 @@ class ServiceLines
                 'updated_by' => $actor->id,
             ]);
 
-            $this->activity->log('service.line_added', $locked, null, ['line_id' => $line->id, 'type' => $type->value, 'technician_id' => $technicianId], $actor);
+            $this->activity->log('service.line_added', $locked, null, array_filter(['line_id' => $line->id, 'type' => $type->value, 'technician_id' => $technicianId, 'product_id' => $product?->id], fn ($v) => $v !== null), $actor);
 
             return $line;
         });
@@ -93,7 +114,9 @@ class ServiceLines
             $this->assertOwnLine($item, $actor);
 
             $item->description = mb_substr(trim($data['description']), 0, 255);
-            $item->quantity = $data['quantity'];
+            $item->quantity = $item->product_id !== null
+                ? Quantity::positive($data['quantity'], $item->product?->unit, 'quantity')
+                : $data['quantity'];
 
             if (ServicePermissions::manages($actor) && array_key_exists('technician_id', $data)) {
                 $item->technician_id = $data['technician_id'];
@@ -146,7 +169,7 @@ class ServiceLines
         });
     }
 
-    /** Onaylı satırı iptal eder (yalnız danışman). Stok ters kaydı Aşama 7'de bu ana bağlanır. */
+    /** Onaylı satırı iptal eder (yalnız danışman). Stoktan düşmüş parça çıkış maliyetiyle depoya iade edilir. */
     public function cancel(ServiceOrderItem $line, Employee $actor): void
     {
         if (! ServicePermissions::manages($actor)) {
@@ -161,8 +184,10 @@ class ServiceLines
                 throw new BusinessRuleViolation('Yalnız onaylı satır iptal edilir; taslak satırı silebilirsiniz.');
             }
 
+            $returned = $item->product_id !== null ? $this->stock->returnLines([(int) $item->id], $actor, 'Satır iptali '.$locked->tracking_no) : 0;
+
             $item->forceFill(['status' => LineStatus::Cancelled, 'updated_by' => $actor->id])->save();
-            $this->activity->log('service.line_cancelled', $locked, null, ['line_id' => $item->id], $actor);
+            $this->activity->log('service.line_cancelled', $locked, null, array_filter(['line_id' => $item->id, 'stock_returned' => $returned > 0 ? true : null], fn ($v) => $v !== null), $actor);
         });
     }
 

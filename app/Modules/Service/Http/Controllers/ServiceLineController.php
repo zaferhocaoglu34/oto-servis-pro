@@ -5,10 +5,15 @@ namespace App\Modules\Service\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Exceptions\BusinessRuleViolation;
 use App\Modules\Core\Models\Employee;
+use App\Modules\Core\Support\Decimal;
+use App\Modules\Inventory\Models\ProductStock;
+use App\Modules\Inventory\Support\ProductSearch;
+use App\Modules\Inventory\Support\WarehouseService;
 use App\Modules\Service\Enums\LineType;
 use App\Modules\Service\Models\ServiceOrder;
 use App\Modules\Service\Models\ServiceOrderItem;
 use App\Modules\Service\Support\ServiceLines;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -30,6 +35,9 @@ class ServiceLineController extends Controller
         $data = $request->validate([
             'line_type' => ['required', Rule::enum(LineType::class)],
             'labor_definition_id' => ['nullable', 'integer', Rule::exists('tenant.labor_definitions', 'id')->whereNull('deleted_at')],
+            'product_id' => ['nullable', 'integer', Rule::exists('tenant.products', 'id')->whereNull('deleted_at')],
+            'warehouse_id' => ['nullable', 'integer', Rule::exists('tenant.warehouses', 'id')],
+            'product_code' => ['nullable', 'string', 'max:300'],
             'description' => ['nullable', 'string', 'max:255'],
             'quantity' => self::QUANTITY,
             'technician_id' => ['nullable', 'integer', Rule::exists('tenant.employees', 'id')->whereNull('deleted_at')],
@@ -37,7 +45,56 @@ class ServiceLineController extends Controller
 
         $data['quantity'] = str_replace(',', '.', (string) $data['quantity']);
 
+        // Parça satırında ürün; stok kodu, barkod (okuyucu) veya öneri listesindeki "KOD · Ad" ile seçilir.
+        if ($data['line_type'] === LineType::Part->value && empty($data['product_id']) && trim((string) ($data['product_code'] ?? '')) !== '') {
+            $data['product_id'] = ProductSearch::resolveCode($data['product_code']);
+
+            if ($data['product_id'] === null) {
+                return back()->withInput()->withErrors(['product_code' => 'Bu stok kodu veya barkodla ürün bulunamadı.']);
+            }
+        }
+
+        if ($data['line_type'] !== LineType::Part->value) {
+            unset($data['product_id'], $data['warehouse_id']);
+        }
+
+        unset($data['product_code']);
+
         return $this->run(fn () => $this->lines->add($order, $data, $employee), 'Satır eklendi.');
+    }
+
+    /**
+     * Parça satırı için ürün arama (stok kodu, barkod, OEM no, ad). Kullanılabilir miktar servisin şubesinin
+     * varsayılan deposundandır; maliyet bilgisi dönmez.
+     */
+    public function products(Request $request, ServiceOrder $order): JsonResponse
+    {
+        $employee = $this->actor($request);
+        abort_unless($order->isVisibleTo($employee), 404);
+
+        $term = trim((string) $request->query('q', ''));
+
+        if (mb_strlen($term) < 2) {
+            return response()->json(['items' => []]);
+        }
+
+        $warehouse = WarehouseService::defaultFor((int) $order->branch_id);
+        $products = ProductSearch::query(mb_substr($term, 0, 100))->with('unit')->where('is_active', true)->limit(15)->get();
+        $stocks = $warehouse === null ? collect() : ProductStock::query()->where('warehouse_id', $warehouse->id)->whereIn('product_id', $products->pluck('id'))->pluck('quantity', 'product_id');
+
+        return response()->json([
+            'warehouse' => $warehouse?->name,
+            'items' => $products->map(fn ($p) => [
+                'id' => $p->id,
+                'sku' => $p->sku,
+                'name' => $p->name,
+                'oem_no' => $p->oem_no,
+                'unit' => $p->unit?->name,
+                'tracked' => $p->is_stock_tracked,
+                'available' => $p->is_stock_tracked ? Decimal::forDisplay((string) ($stocks[$p->id] ?? '0')) : null,
+                'short' => $p->is_stock_tracked && Decimal::cmp((string) ($stocks[$p->id] ?? '0'), '0') <= 0,
+            ])->values(),
+        ]);
     }
 
     public function update(Request $request, ServiceOrder $order, ServiceOrderItem $line): RedirectResponse
