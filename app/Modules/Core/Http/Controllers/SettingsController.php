@@ -12,11 +12,12 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * İşletme ayarları: güvenlik ve personel girişi (Aşama 4), servis kabulü (Aşama 6). Diğer ayarlar ilgili modüllerle gelir.
+ * İşletme ayarları: güvenlik ve personel girişi (Aşama 4), servis kabulü (Aşama 6), eksi stok izni (Aşama 7).
+ * Diğer ayarlar ilgili modüllerle gelir.
  */
 class SettingsController extends Controller
 {
-    private const KEYS = [TenantSettings::REQUIRE_TWO_FACTOR, TenantSettings::TECHNICIAN_LOGIN, TenantSettings::SERVICE_SIGNATURE_REQUIRED];
+    private const KEYS = [TenantSettings::REQUIRE_TWO_FACTOR, TenantSettings::TECHNICIAN_LOGIN, TenantSettings::SERVICE_SIGNATURE_REQUIRED, TenantSettings::NEGATIVE_STOCK_ALLOWED];
 
     public function __construct(
         private readonly TenantSettings $settings,
@@ -29,6 +30,7 @@ class SettingsController extends Controller
             'requireTwoFactor' => $this->settings->bool(TenantSettings::REQUIRE_TWO_FACTOR),
             'technicianLogin' => $this->settings->bool(TenantSettings::TECHNICIAN_LOGIN),
             'signatureRequired' => $this->settings->bool(TenantSettings::SERVICE_SIGNATURE_REQUIRED),
+            'negativeStock' => $this->settings->bool(TenantSettings::NEGATIVE_STOCK_ALLOWED),
         ]);
     }
 

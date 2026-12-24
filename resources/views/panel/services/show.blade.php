@@ -201,7 +201,10 @@
                                 @php($mine = $manages || $line->technician_id === $currentEmployee->id)
                                 <tr class="{{ $line->status === \App\Modules\Service\Enums\LineStatus::Cancelled ? 'text-decoration-line-through text-secondary' : '' }}">
                                     <td>{{ $line->line_type->label() }}</td>
-                                    <td>{{ $line->description }}</td>
+                                    <td>
+                                        {{ $line->description }}
+                                        @if ($line->product)<div class="small text-secondary">{{ $line->product->sku }}{{ $line->warehouse ? ' · '.$line->warehouse->name : '' }}</div>@endif
+                                    </td>
                                     <td class="text-end">{{ $line->quantityForDisplay() }}</td>
                                     <td>
                                         @if ($manages && $open && $line->status !== \App\Modules\Service\Enums\LineStatus::Cancelled)
@@ -250,7 +253,7 @@
                     </table>
                 </div>
                 @if ($open && $works)
-                    <form method="POST" action="{{ route('panel.services.lines.store', $order) }}" class="card-footer row g-2 align-items-end" novalidate>
+                    <form method="POST" action="{{ route('panel.services.lines.store', $order) }}" class="card-footer row g-2 align-items-end" novalidate data-line-entry data-products-url="{{ route('panel.services.lines.products', $order) }}">
                         @csrf
                         <div class="col-md-2">
                             <label class="form-label small" for="line_type">Tür</label>
@@ -269,6 +272,15 @@
                                 @endforeach
                             </select>
                             @error('labor_definition_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="col-md-3" data-part-field>
+                            <label class="form-label small" for="product_code">Parça (stok kodu, ad veya barkod)</label>
+                            <input id="product_code" name="product_code" value="{{ old('product_code') }}" list="service-product-options" class="form-control form-control-sm @error('product_code') is-invalid @enderror @error('product_id') is-invalid @enderror @error('warehouse_id') is-invalid @enderror" autocomplete="off" data-scanner-field data-product-search>
+                            <datalist id="service-product-options"></datalist>
+                            @error('product_code')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            @error('product_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            @error('warehouse_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <div class="form-text" data-product-availability></div>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small" for="line_description">Açıklama</label>
@@ -292,7 +304,7 @@
                             </div>
                         @endif
                         <div class="col-md-1"><button type="submit" class="btn btn-sm btn-primary w-100">Ekle</button></div>
-                        <div class="col-12 form-text">Parça satırları şimdilik açıklamayla girilir; stoktan seçme Aşama 7'de gelecek. Fiyatlar Aşama 8'de.</div>
+                        <div class="col-12 form-text">Parça satırında stoktan ürün seçin (barkod okuyucu da çalışır); açıklama boşsa ürün adı yazılır. Parça, satır onaylanınca servisin şubesinin deposundan düşer. Stok kartı olmayan parça yalnız açıklamayla girilebilir. Fiyatlar Aşama 8'de.</div>
                     </form>
                 @endif
             </div>

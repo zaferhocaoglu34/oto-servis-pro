@@ -31,10 +31,10 @@
     <div class="flex-grow-1">
         <header class="d-flex flex-wrap gap-2 justify-content-between align-items-center bg-white border-bottom px-4 py-2">
             <span class="fw-semibold">@yield('title')</span>
-            @if (\App\Modules\Panel\Http\Middleware\RequirePermission::allows($currentEmployee, ['musteri.goruntule', 'arac.goruntule', 'servis.goruntule', 'servis.atanan']))
+            @if (\App\Modules\Panel\Http\Middleware\RequirePermission::allows($currentEmployee, ['musteri.goruntule', 'arac.goruntule', 'servis.goruntule', 'servis.atanan', 'stok.goruntule']))
                 <form method="GET" action="{{ route('panel.search') }}" class="flex-grow-1 mx-lg-4 osp-search" role="search">
                     <input type="search" name="q" value="{{ request()->routeIs('panel.search') ? request('q') : '' }}" class="form-control form-control-sm"
-                           placeholder="Plaka, müşteri adı, telefon, müşteri no veya servis takip no" aria-label="Genel arama" minlength="2" maxlength="100" autocomplete="off">
+                           placeholder="Plaka, müşteri, telefon, servis takip no, stok kodu veya barkod" aria-label="Genel arama" minlength="2" maxlength="100" autocomplete="off">
                 </form>
             @endif
             <div class="d-flex align-items-center gap-3">

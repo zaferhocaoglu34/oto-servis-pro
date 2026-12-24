@@ -25,7 +25,7 @@ class PanelMenu
                 ['label' => 'Araçlar', 'route' => 'panel.vehicles.index', 'active' => 'panel.vehicles.*', 'permissions' => ['arac.goruntule']],
                 ['label' => 'Servis', 'route' => 'panel.services.index', 'active' => 'panel.services.*', 'permissions' => ['servis.goruntule', 'servis.atanan']],
                 ['label' => 'Randevular', 'route' => 'panel.appointments.index', 'active' => 'panel.appointments.*', 'permissions' => ['randevu.goruntule']],
-                ['label' => 'Stok', 'route' => null, 'active' => null, 'permissions' => ['stok.goruntule']],
+                ['label' => 'Stok', 'route' => 'panel.stock.products.index', 'active' => 'panel.stock.*', 'permissions' => ['stok.goruntule']],
                 ['label' => 'Cari ve kasa', 'route' => null, 'active' => null, 'permissions' => ['cari.goruntule']],
                 ['label' => 'Raporlar', 'route' => null, 'active' => null, 'permissions' => ['rapor.servis', 'rapor.finans', 'rapor.stok']],
             ]],

@@ -4,7 +4,7 @@
 
 @section('content')
     @if (mb_strlen($term) < 2 && ! ctype_digit($term))
-        <p class="text-secondary">Aramak için en az 2 karakter yazın: plaka (34AB), müşteri adı, telefonun son 4 hanesi, müşteri no (M-000123), TC kimlik no, şasi no veya servis takip no (S2026-000123 ya da yalnız 123).</p>
+        <p class="text-secondary">Aramak için en az 2 karakter yazın: plaka (34AB), müşteri adı, telefonun son 4 hanesi, müşteri no (M-000123), TC kimlik no, şasi no, servis takip no (S2026-000123 ya da yalnız 123), stok kodu, barkod veya OEM no.</p>
     @else
         <p class="small text-secondary">“{{ $term }}” için sonuçlar (her grupta en fazla 10).</p>
         <div class="row g-3">
@@ -17,6 +17,21 @@
                                 <a href="{{ route('panel.services.show', $order) }}" class="list-group-item list-group-item-action">
                                     <span class="fw-semibold">{{ $order->tracking_no }}</span>
                                     <span class="small text-secondary">· {{ $order->vehicle?->plateForDisplay() }} · {{ $order->status->label() }}</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            @endif
+            @if ($products->isNotEmpty())
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">Ürünler</div>
+                        <div class="list-group list-group-flush">
+                            @foreach ($products as $product)
+                                <a href="{{ route('panel.stock.products.show', $product) }}" class="list-group-item list-group-item-action">
+                                    <span class="fw-semibold">{{ $product->sku }}</span>
+                                    <span class="small text-secondary">· {{ $product->name }}{{ $product->oem_no ? ' · OEM '.$product->oem_no : '' }}</span>
                                 </a>
                             @endforeach
                         </div>

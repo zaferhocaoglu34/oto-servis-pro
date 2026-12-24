@@ -45,6 +45,13 @@ app/Modules/
     Events/            ServiceStatusChanged (commit sonrası; WhatsApp bildirimi Aşama 10'da bağlanacak)
     Http/Controllers/  Servis, satır, onay, dosya ve işçilik ekranları
   Appointment/         Randevular (Aşama 6): gün/hafta takvimi, servise dönüştürme
+  Inventory/           Parça ve stok (Aşama 7): ürün kartı, depolar, tedarikçi, alış faturası, transfer, sayım
+    Enums/             MovementType (hareket türleri), PurchaseStatus, StockCountStatus
+    Models/            Product, ProductStock, StockMovement, Warehouse, Supplier, PurchaseInvoice(+Item), StockTransfer(+Item), StockCount(+Item)
+    Support/           StockLedger (stok ve ortalama maliyeti değiştiren tek yer), ProductService, WarehouseService,
+                       SupplierService, PurchaseService, TransferService, StockCountService, StockAdjustments,
+                       ServiceStock (servis modülünün stok kapısı), ProductSearch, Quantity
+    Http/Controllers/  Ürün, depo, tedarikçi, alış, transfer, sayım ve hareket ekranları
   Accounting/          Cari hesaplar (Aşama 5'te yalnız müşteri carisinin açılışı; hareketler Aşama 8)
   Panel/               İşletme paneli (Aşama 4): giriş, parola sıfırlama, 2FA, profil, menü, şube seçimi
     Http/Middleware/   AuthenticatePanelUser (panel.auth), RequirePermission (izin:...)
@@ -57,7 +64,7 @@ app/Modules/
     Mail/              Hazır/davet, doğrulama kodu ve kurulum hatası e-postaları
     Console/           platform:add-database-server, platform:expire-registrations
 database/migrations/        Master migration'ları
-database/migrations/tenant/ İşletme veritabanı migration'ları (44 tablo)
+database/migrations/tenant/ İşletme veritabanı migration'ları (46 tablo)
 database/seeders/Tenant/    Yeni işletmenin başlangıç verileri (roller, izinler, ayarlar, birimler, şube, depo, kasa, markalar)
 routes/admin.php       Süper admin rotaları (admin alt alan adı)
 routes/web.php         Ana alan adı (self-service kayıt) ve işletme alt alan adı (davet, panel) rotaları
@@ -174,6 +181,18 @@ Her işletmenin paneli kendi adresindedir: `https://<alt-alan>.<alan adı>/giris
 - **Dosyalar:** JPEG, PNG, WebP ve PDF; tür dosya içeriğinden anlaşılır. Dosya başına 15 MB, servis başına 40 dosya. Fotoğraflar uzun kenarı 2000 px olacak şekilde küçültülüp EXIF'siz JPEG'e çevrilir. Dosyalar işletmenin kendi diskindedir ve yalnız 5 dakikalık imzalı bağlantıyla, servisi görebilen personele açılır.
 - **Randevu:** kayıtlı araç ya da iletişim bilgisiyle alınır, gün ve hafta görünümünde listelenir, tek tıkla servise dönüşür. Kapasite sınırı yoktur.
 - **Fiyat yok:** ücret, cari borç ve ödeme Aşama 8'de "Teslime hazır / Teslim edildi" adımlarına eklenecek.
+
+## Parça ve stok (Aşama 7)
+
+- **Hareket defteri:** stok miktarı `stock_movements` defterinden türetilir; `product_stocks` depo bazında önbellektir ve yalnız `StockLedger` yazar. Hareketler değiştirilemez ve silinemez (veritabanı tetikleyicisi); düzeltme ters kayıtla yapılır. Testler her adımda bakiye = defter toplamı olduğunu doğrular.
+- **Maliyet:** ağırlıklı ortalama, ürün bazında (tüm depolar). Açılış, alış ve servis iadesi ortalamayı yeniden hesaplatır; çıkış, transfer, sayım farkı ve elle düzeltme güncel ortalamayla yazılır. Alış birim maliyeti indirim sonrası KDV hariç satır tutarı / miktardır. Hesaplar bcmath ile (`Core/Support/Decimal`), kayan nokta kullanılmadan yapılır.
+- **Alış faturası:** taslak düzenlenir, kesinleşince stoka girer; kesinleşmiş fatura yalnız iptal edilir ve alış maliyetiyle ters kayıt yazılır. Tedarikçi borcu Aşama 8'de açılır.
+- **Servis:** parça satırı ürün kartına bağlanır (stok kodu, ad, OEM veya barkod okuyucu). Stok satır onaylanınca (müşteri onayı ya da doğrudan "İşlemde") servisin şubesinin varsayılan deposundan düşer; çıkış maliyeti satıra yazılır. Onaylı satır veya servis iptal edilince parça aynı maliyetle depoya döner. Kilit sırası: servis → ürünler (id artan) → depo bakiyeleri.
+- **Eksi stok:** `stok.negatif_stok_izni` kapalıyken (varsayılan) eksik parçalı satır onaylanmaz; mesaj hangi parçanın hangi depoda ne kadar eksik olduğunu söyler. Açıkken stok eksiye düşer ve kritik stok ekranında işaretlenir. Ayar, Ayarlar ekranındadır.
+- **Depo ve transfer:** her şubenin bir varsayılan deposu vardır, ek depo tanımlanabilir. Transfer (`TR2026-0001`) çıkış ve giriş hareketini tek transaction'da yazar. Paralel süreç testi ters sırada ürün içeren transferlerde kilitlenme olmadığını doğrular.
+- **Sayım:** depo bazında (`SY2026-0001`); servis ve alış sayım sırasında durmaz. Tamamlamada fark, o anki bakiyeye göre "sayım farkı" hareketi olarak yazılır; boş bırakılan ürün değişmez.
+- **Yetki:** `stok.goruntule` liste, kart, hareketler, depolar ve kritik stok; `stok.yonet` kart, depo, tedarikçi, transfer; alışlar ayrıca `maliyet.goruntule`; `stok.sayim` sayım ve elle düzeltme. Alış fiyatı ve maliyetler yalnız `maliyet.goruntule` ile görünür ve yazılır; teknisyen yalnız miktarı görür.
+- **Sonraya kalanlar:** servis satırında fiyat ve KDV (Aşama 8), tedarikçi carisi (Aşama 8), Excel/CSV içe aktarma ve kritik stok bildirimi.
 
 ## Temel kurallar
 

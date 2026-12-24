@@ -25,6 +25,14 @@
                 <div class="form-text">Kapalıyken imza isteğe bağlıdır; tablette parmakla atılır.</div>
             </div>
         </div>
+        <div class="card-header border-top">Stok</div>
+        <div class="card-body">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" name="stok_negatif_stok_izni" value="1" id="negativeStock" @checked($negativeStock)>
+                <label class="form-check-label" for="negativeStock">Stok eksiye düşebilir</label>
+                <div class="form-text">Kapalıyken (önerilen) depoda yeterli parça yoksa servis satırı onaylanmaz, transfer ve çıkış yapılmaz. Açıkken stok eksiye düşer ve kritik stok ekranında işaretlenir.</div>
+            </div>
+        </div>
         <div class="card-footer text-end"><button type="submit" class="btn btn-primary">Kaydet</button></div>
     </form>
 @endsection

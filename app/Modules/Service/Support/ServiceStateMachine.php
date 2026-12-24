@@ -5,6 +5,7 @@ namespace App\Modules\Service\Support;
 use App\Modules\Core\Exceptions\BusinessRuleViolation;
 use App\Modules\Core\Models\Employee;
 use App\Modules\Core\Support\ActivityLogger;
+use App\Modules\Inventory\Support\ServiceStock;
 use App\Modules\Service\Enums\ApprovalStatus;
 use App\Modules\Service\Enums\LineStatus;
 use App\Modules\Service\Enums\ServiceStatus;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Servis durum makinesi. Her geçiş servis satırını kilitler, izin verilen geçiş mi diye kilit altında
  * bakar; durum, geçmiş, işlem günlüğü ve yan kayıtlar (km, satır onayı) aynı transaction'da yazılır.
- * Kilit sırası: servis kaydı → araç.
+ * Kilit sırası: servis kaydı → araç; stok hareketinde servis kaydı → ürün → depo bakiyesi.
  */
 class ServiceStateMachine
 {
@@ -29,6 +30,7 @@ class ServiceStateMachine
     public function __construct(
         private readonly VehicleService $vehicles,
         private readonly ActivityLogger $activity,
+        private readonly ServiceStock $stock,
     ) {}
 
     /**
@@ -79,7 +81,7 @@ class ServiceStateMachine
         $note = isset($data['note']) && trim((string) $data['note']) !== '' ? mb_substr(trim((string) $data['note']), 0, 500) : null;
 
         match ($to) {
-            ServiceStatus::Cancelled => $this->cancel($locked, $data),
+            ServiceStatus::Cancelled => $this->cancel($locked, $actor, $data),
             ServiceStatus::Ready => $this->ready($locked),
             ServiceStatus::Delivered => $this->deliver($locked, $actor, $data),
             ServiceStatus::InProgress => $this->start($locked, $from, $actor),
@@ -110,13 +112,30 @@ class ServiceStateMachine
         ServiceStatusChanged::dispatch($locked->id, $from, $to);
     }
 
-    /** @param  array<string, mixed>  $data */
-    private function cancel(ServiceOrder $locked, array $data): void
+    /**
+     * Servis iptalinde stoktan düşmüş parça satırları iptal edilir ve parçalar çıkış maliyetiyle depoya iade
+     * edilir (Aşama 7). İşçilik ve dış hizmet satırları geçmiş için olduğu gibi kalır.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function cancel(ServiceOrder $locked, Employee $actor, array $data): void
     {
         $reason = trim((string) ($data['reason'] ?? ''));
 
         if ($reason === '') {
             throw new BusinessRuleViolation('İptal gerekçesi yazın.', 'reason');
+        }
+
+        $partLines = ServiceOrderItem::query()
+            ->where('service_order_id', $locked->id)
+            ->where('status', LineStatus::Approved->value)
+            ->whereNotNull('product_id')
+            ->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        if ($partLines !== []) {
+            $this->stock->returnLines($partLines, $actor, 'Servis iptali '.$locked->tracking_no);
+            ServiceOrderItem::query()->whereIn('id', $partLines)
+                ->update(['status' => LineStatus::Cancelled->value, 'updated_by' => $actor->id, 'updated_at' => now()]);
         }
 
         $locked->cancelled_at = now();
@@ -186,11 +205,38 @@ class ServiceStateMachine
         }
     }
 
+    /**
+     * Taslak satırları onaylar. Ürüne bağlı parça satırları aynı transaction'da stoktan düşer ve çıkış
+     * maliyeti satıra yazılır; eksi stok izni kapalıyken eksik parça varsa hiçbir satır onaylanmaz.
+     */
     public function approveDrafts(ServiceOrder $locked, Employee $actor): int
     {
-        return ServiceOrderItem::query()
+        $drafts = ServiceOrderItem::query()
             ->where('service_order_id', $locked->id)
             ->where('status', LineStatus::Draft->value)
-            ->update(['status' => LineStatus::Approved->value, 'confirmed_at' => now(), 'confirmed_by' => $actor->id, 'updated_by' => $actor->id, 'updated_at' => now()]);
+            ->orderBy('id')->lockForUpdate()->get();
+
+        if ($drafts->isEmpty()) {
+            return 0;
+        }
+
+        $parts = $drafts->filter(fn (ServiceOrderItem $line) => $line->product_id !== null)
+            ->map(fn (ServiceOrderItem $line) => [
+                'id' => (int) $line->id,
+                'product_id' => (int) $line->product_id,
+                'warehouse_id' => $line->warehouse_id === null ? null : (int) $line->warehouse_id,
+                'quantity' => (string) $line->getRawOriginal('quantity'),
+            ])->values()->all();
+
+        $costs = $this->stock->issue($parts, $actor);
+        $now = now();
+
+        foreach ($costs as $lineId => $cost) {
+            ServiceOrderItem::query()->whereKey($lineId)->update(['unit_cost' => $cost]);
+        }
+
+        return ServiceOrderItem::query()
+            ->whereIn('id', $drafts->pluck('id'))
+            ->update(['status' => LineStatus::Approved->value, 'confirmed_at' => $now, 'confirmed_by' => $actor->id, 'updated_by' => $actor->id, 'updated_at' => $now]);
     }
 }

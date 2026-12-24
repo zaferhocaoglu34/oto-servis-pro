@@ -15,6 +15,9 @@ class TenantSettings
 
     public const REQUIRE_TWO_FACTOR = 'guvenlik.iki_adimli_zorunlu';
 
+    /** Stok eksiye düşebilir mi (Aşama 7, varsayılan kapalı). */
+    public const NEGATIVE_STOCK_ALLOWED = 'stok.negatif_stok_izni';
+
     /** Servis kabulünde müşteri imzası zorunlu mu (Aşama 6, varsayılan kapalı). */
     public const SERVICE_SIGNATURE_REQUIRED = 'servis.imza_zorunlu';
 

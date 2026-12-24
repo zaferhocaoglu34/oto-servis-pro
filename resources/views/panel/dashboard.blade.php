@@ -9,6 +9,30 @@
             <p class="text-secondary mb-0">Müşteri, araç ve servis ekranları sonraki sürümlerde bu panele eklenecek.</p>
         </div>
     </div>
+    @if ($criticalCount !== null)
+        <div class="row g-3 mb-3">
+            <div class="col-sm-6 col-lg-3">
+                <a href="{{ route('panel.stock.products.critical') }}" class="card text-decoration-none h-100">
+                    <div class="card-body">
+                        <div class="small text-secondary">Kritik stok</div>
+                        <div class="fs-3 fw-semibold {{ $criticalCount > 0 ? 'text-danger' : '' }}" data-critical-count>{{ $criticalCount }}</div>
+                        <div class="small text-secondary">kritik seviyenin altındaki ürün</div>
+                    </div>
+                </a>
+            </div>
+            @if ($negativeCount > 0)
+                <div class="col-sm-6 col-lg-3">
+                    <a href="{{ route('panel.stock.products.critical') }}" class="card text-decoration-none h-100 border-danger">
+                        <div class="card-body">
+                            <div class="small text-secondary">Eksi stok</div>
+                            <div class="fs-3 fw-semibold text-danger">{{ $negativeCount }}</div>
+                            <div class="small text-secondary">eksi bakiyeli ürün</div>
+                        </div>
+                    </a>
+                </div>
+            @endif
+        </div>
+    @endif
     @if ($subscription)
         <div class="card">
             <div class="card-body small">
