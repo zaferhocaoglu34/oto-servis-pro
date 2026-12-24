@@ -4,6 +4,7 @@ namespace App\Modules\Panel\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\Employee;
+use App\Modules\Core\Support\TenantSettings;
 use App\Modules\Inventory\Support\ProductSearch;
 use App\Modules\Panel\Http\Middleware\RequirePermission;
 use App\Modules\Platform\Models\Subscription;
@@ -17,6 +18,8 @@ use Illuminate\View\View;
  */
 class DashboardController extends Controller
 {
+    public function __construct(private readonly TenantSettings $settings) {}
+
     public function __invoke(Request $request): View
     {
         $tenant = IdentifyTenant::tenant($request);
@@ -30,6 +33,8 @@ class DashboardController extends Controller
         return view('panel.dashboard', [
             'subscription' => $subscription,
             'criticalCount' => $seesStock ? ProductSearch::critical()->count() : null,
+            // Gece mutabakatı fark bulduysa ayar yetkilisine gösterilir (Aşama 8).
+            'reconciliation' => $employee instanceof Employee && RequirePermission::allows($employee, ['ayar.yonet']) ? $this->settings->get(TenantSettings::RECONCILIATION) : null,
             'negativeCount' => $seesStock ? ProductSearch::negativeCount() : null,
         ]);
     }

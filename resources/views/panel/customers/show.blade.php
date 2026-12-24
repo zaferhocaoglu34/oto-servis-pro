@@ -75,10 +75,21 @@
                 'showPlate' => true,
             ])
 
-            <div class="card mt-3">
-                <div class="card-header">Cari ekstre</div>
-                <div class="card-body small text-secondary">Cari hareketleri sonraki aşamalarda bu karta eklenecek.</div>
-            </div>
+            @if ($account && $can('cari.goruntule'))
+                <div class="card mt-3">
+                    <div class="card-header d-flex justify-content-between"><span>Son cari hareketleri</span><a href="{{ route('panel.accounting.accounts.show', $account) }}">Ekstre</a></div>
+                    <ul class="list-group list-group-flush small">
+                        @forelse ($account->transactions()->orderByDesc('id')->limit(5)->get() as $transaction)
+                            <li class="list-group-item d-flex justify-content-between gap-2">
+                                <span>{{ $transaction->transaction_date->timezone('Europe/Istanbul')->format('d.m.Y') }} · {{ $transaction->description }}</span>
+                                <span class="text-nowrap">{{ \App\Modules\Core\Support\Money::format(\App\Modules\Core\Support\Decimal::sub((string) $transaction->debit, (string) $transaction->credit, 2)) }}</span>
+                            </li>
+                        @empty
+                            <li class="list-group-item text-secondary">Hareket yok.</li>
+                        @endforelse
+                    </ul>
+                </div>
+            @endif
         </div>
 
         <div class="col-lg-5">
@@ -86,7 +97,7 @@
                 <div class="card mb-3">
                     <div class="card-header">Cari hesap</div>
                     <div class="card-body d-flex justify-content-between">
-                        <span class="small">{{ $account->code }}</span>
+                        <span class="small">@if ($can('cari.goruntule'))<a href="{{ route('panel.accounting.accounts.show', $account) }}">{{ $account->code }}</a>@else{{ $account->code }}@endif<span class="d-block text-secondary">Risk limiti: {{ $account->risk_limit === null ? 'sınırsız' : \App\Modules\Core\Support\Money::format((string) $account->risk_limit) }}</span></span>
                         <span class="fw-semibold">{{ \App\Modules\Core\Support\Money::format($account->balance) }}</span>
                     </div>
                 </div>

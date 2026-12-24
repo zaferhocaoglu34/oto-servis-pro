@@ -53,22 +53,22 @@ class TenantSchemaTest extends TestCase
         $migrator = app(TenantMigrator::class);
 
         $applied = $migrator->migrate($tenant);
-        $this->assertCount(9, $applied);
+        $this->assertCount(10, $applied);
         $this->assertEqualsCanonicalizing([...self::TABLES, 'migrations'], $this->tables($tenant));
 
         $record = TenantDatabaseConnection::query()->where('tenant_id', $tenant->id)->firstOrFail();
         $this->assertSame(MigrationStatus::UpToDate, $record->migration_status);
-        $this->assertSame('2026_12_24_100000_create_stock_transfer_tables', $record->schema_version);
+        $this->assertSame('2026_12_25_100000_add_details_to_cash_movements', $record->schema_version);
         $this->assertNotNull($record->migrated_at);
 
         $this->assertSame([], $migrator->migrate($tenant), 'İkinci çalıştırmada uygulanacak migration kalmamalı.');
 
-        $this->assertCount(9, $migrator->reset($tenant));
+        $this->assertCount(10, $migrator->reset($tenant));
         $this->assertSame(['migrations'], $this->tables($tenant));
         $this->assertSame([], $this->triggers($tenant), 'Geri almada tetikleyiciler de silinmeli.');
         $this->assertSame(MigrationStatus::Pending, $record->fresh()->migration_status);
 
-        $this->assertCount(9, $migrator->migrate($tenant));
+        $this->assertCount(10, $migrator->migrate($tenant));
         $this->assertCount(47, $this->tables($tenant));
     }
 
@@ -171,7 +171,7 @@ class TenantSchemaTest extends TestCase
                 'debit' => 1500, 'credit' => 0, 'balance_after' => 1500, 'created_at' => $now,
             ],
             'cash_movements' => [
-                'cash_account_id' => $cashId, 'movement_type' => 'payment_in', 'amount' => 1500,
+                'cash_account_id' => $cashId, 'movement_type' => 'payment_in', 'movement_date' => $now, 'amount' => 1500,
                 'balance_after' => 1500, 'created_at' => $now,
             ],
             'service_order_status_history' => [

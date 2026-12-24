@@ -12,7 +12,8 @@ use App\Modules\Tenancy\Models\TenantModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Servis satırı. Bu aşamada fiyat alanları 0 yazılır ve gösterilmez (fiyatlandırma Aşama 8).
+ * Servis satırı. Fiyat ve KDV satıra eklendiği andaki kart değeridir; line_subtotal KDV hariç, line_total KDV dahil
+ * (indirim sonrası) tutardır. Fiyatları yalnız servis.goruntule yetkisi görür.
  * Parça satırı ürüne bağlıysa onayda stoktan düşer; unit_cost çıkış maliyetidir (yalnız maliyet yetkisiyle görünür).
  *
  * @property LineType $line_type
@@ -33,6 +34,14 @@ class ServiceOrderItem extends TenantModel
             'status' => LineStatus::class,
             'quantity' => 'decimal:3',
             'unit_cost' => 'decimal:4',
+            'unit_price' => 'decimal:2',
+            'discount_rate' => 'decimal:2',
+            'discount_amount' => 'decimal:2',
+            'vat_rate' => 'decimal:2',
+            'price_includes_vat' => 'boolean',
+            'line_subtotal' => 'decimal:2',
+            'line_vat' => 'decimal:2',
+            'line_total' => 'decimal:2',
             'confirmed_at' => 'datetime',
         ];
     }

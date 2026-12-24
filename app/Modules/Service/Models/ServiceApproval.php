@@ -9,7 +9,7 @@ use App\Modules\Tenancy\Models\TenantModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Müşteri onayı kaydı. Tutar Aşama 8'de dolar; bu aşamada 0'dır.
+ * Müşteri onayı kaydı. Tutar, onaya sunulan taslak satırların KDV dahil toplamıdır.
  *
  * @property ApprovalStatus $status
  * @property ApprovalChannel $channel
