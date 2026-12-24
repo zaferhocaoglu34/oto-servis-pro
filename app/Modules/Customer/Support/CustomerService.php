@@ -119,6 +119,10 @@ class CustomerService
         DB::connection(TenantContext::CONNECTION)->transaction(function () use ($customer, $actor): void {
             $locked = Customer::query()->lockForUpdate()->findOrFail($customer->id);
 
+            if ($this->accounts->hasBalance($locked)) {
+                throw new BusinessRuleViolation('Cari bakiyesi sıfır olmayan müşteri anonimleştirilemez. Önce borcu tahsil edin veya alacağı iade edin.', 'confirm_no');
+            }
+
             $locked->forceFill([
                 'first_name' => null,
                 'last_name' => null,

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Inventory\Support;
 
+use App\Modules\Accounting\Support\SupplierPostings;
 use App\Modules\Core\Exceptions\BusinessRuleViolation;
 use App\Modules\Core\Models\Employee;
 use App\Modules\Core\Support\ActivityLogger;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
  * Alış faturası. Taslak serbestçe düzenlenir; kesinleşince her satır alış hareketi olarak stoka girer ve
  * ortalama maliyeti günceller. Kesinleşmiş fatura değiştirilmez, iptal edilir: alış hareketleri ters kayıtla
  * (aynı birim maliyetle) çıkarılır. Birim maliyet = indirim sonrası KDV hariç satır tutarı / miktar.
- * Tedarikçi borcu (cari) Aşama 8'de açılır; o güne kadar kesinleşen faturalar o aşamada aktarılır.
+ * Kesinleşen fatura tedarikçi carisine borç yazar, iptalde borç ters kayıtla geri alınır (Aşama 8).
  */
 class PurchaseService
 {
@@ -31,6 +32,7 @@ class PurchaseService
     public function __construct(
         private readonly StockLedger $ledger,
         private readonly ActivityLogger $activity,
+        private readonly SupplierPostings $postings,
     ) {}
 
     /**
@@ -99,6 +101,7 @@ class PurchaseService
             ))->all();
 
             $this->ledger->post(array_values($entries), $actor, true);
+            $this->postings->record($locked, $actor);
 
             $locked->forceFill(['status' => PurchaseStatus::Posted, 'posted_at' => now(), 'posted_by' => $actor->id, 'updated_by' => $actor->id])->save();
             $this->activity->log('stock.purchase_posted', $locked, null, ['invoice_no' => $locked->invoice_no, 'grand_total' => (string) $locked->grand_total], $actor);
@@ -143,6 +146,7 @@ class PurchaseService
                 ))->all();
 
                 $this->ledger->post(array_values($entries), $actor);
+                $this->postings->reverse($locked, $actor);
             }
 
             $note = trim((string) $locked->note);

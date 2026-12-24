@@ -61,5 +61,5 @@
         </div>
     </div>
     @if ($invoice->note)<div class="card card-body small" style="white-space: pre-line">{{ $invoice->note }}</div>@endif
-    <p class="small text-secondary mt-3">Tedarikçi borcu (cari) Aşama 8'de açılacak; kesinleşmiş faturalar o aşamada otomatik aktarılır.</p>
+    <p class="small text-secondary mt-3">Fatura kesinleşince genel toplam tedarikçinin carisine borcumuz olarak yazılır, iptal edilirse ters kayıtla geri alınır.</p>
 @endsection

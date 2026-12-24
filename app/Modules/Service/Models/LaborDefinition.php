@@ -6,7 +6,7 @@ use App\Modules\Tenancy\Models\TenantModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** İşçilik tanımı. Fiyat ve KDV alanları Aşama 8'de ekrana gelir; bu aşamada fiyat 0, KDV varsayılan oran. */
+/** İşçilik tanımı. Fiyat iş başınadır; servis satırına KDV bilgisiyle kopyalanır. */
 class LaborDefinition extends TenantModel
 {
     use SoftDeletes;

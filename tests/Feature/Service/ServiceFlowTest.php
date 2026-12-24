@@ -177,7 +177,7 @@ class ServiceFlowTest extends TestCase
         $this->assertSame(LineStatus::Cancelled, $this->inTenant($this->tenant, fn () => ServiceOrderItem::query()->findOrFail($lines[1]->id)->status));
 
         $this->transition($order, 'quality_check')->assertSessionHasNoErrors();
-        $this->transition($this->fresh($order), 'ready')->assertSessionHasNoErrors();
+        $this->transition($this->fresh($order), 'ready', ['confirm_zero_price' => '1'])->assertSessionHasNoErrors();
         $this->assertNotNull($this->inTenant($this->tenant, fn () => $this->fresh($order)->completed_at));
 
         $this->transition($order, 'delivered')->assertSessionHasErrors(['delivered_to_name', 'delivery_km']);
@@ -218,8 +218,8 @@ class ServiceFlowTest extends TestCase
         $extra = $this->inTenant($this->tenant, fn () => ServiceOrderItem::query()->where('status', 'draft')->sole());
         $this->delete($this->panelUrl($this->tenant, "servisler/{$order->uuid}/satirlar/{$extra->id}"))->assertSessionHasNoErrors();
 
-        $this->transition($this->fresh($order), 'ready')->assertSessionHasNoErrors();
-        $this->transition($this->fresh($order), 'in_progress')->assertSessionHasNoErrors();
+        $this->transition($this->fresh($order), 'ready', ['confirm_zero_price' => '1'])->assertSessionHasNoErrors();
+        $this->transition($this->fresh($order), 'in_progress', ['reason' => 'Ek iş'])->assertSessionHasNoErrors();
         $this->assertNull($this->inTenant($this->tenant, fn () => $this->fresh($order)->completed_at), 'Geri dönüşte tamamlanma zamanı silinmeli.');
         $this->transition($this->fresh($order), 'quality_check')->assertSessionHasNoErrors();
         $this->transition($this->fresh($order), 'in_progress')->assertSessionHasNoErrors();

@@ -1,5 +1,8 @@
 <?php
 
+use App\Modules\Accounting\Http\Controllers\AccountController;
+use App\Modules\Accounting\Http\Controllers\CashAccountController;
+use App\Modules\Accounting\Http\Controllers\PaymentController;
 use App\Modules\Appointment\Http\Controllers\AppointmentController;
 use App\Modules\Core\Http\Controllers\BranchController;
 use App\Modules\Core\Http\Controllers\EmployeeController;
@@ -135,6 +138,11 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                     Route::put('/servisler/{order}', [ServiceOrderController::class, 'update'])->name('services.update');
                     Route::post('/servisler/{order}/onay', [ServiceApprovalController::class, 'store'])->name('services.approvals.store');
                     Route::post('/servisler/{order}/onay/{approval}', [ServiceApprovalController::class, 'respond'])->scopeBindings()->name('services.approvals.respond');
+                    Route::put('/servisler/{order}/satirlar/{line}/fiyat', [ServiceLineController::class, 'price'])->scopeBindings()->name('services.lines.price');
+                    Route::post('/servisler/{order}/indirim', [ServiceLineController::class, 'discount'])->middleware('izin:servis.indirim')->name('services.discount');
+                    Route::post('/servisler/{order}/kapat', [ServiceOrderController::class, 'close'])->middleware('izin:servis.kapat')->name('services.close');
+                    Route::post('/servisler/{order}/revizyon', [ServiceOrderController::class, 'startRevision'])->middleware('izin:servis.revize')->name('services.revision.start');
+                    Route::post('/servisler/{order}/revizyon/tamamla', [ServiceOrderController::class, 'completeRevision'])->middleware('izin:servis.revize')->name('services.revision.complete');
                     Route::post('/servisler/{order}/satirlar/{line}/ata', [ServiceLineController::class, 'assign'])->scopeBindings()->name('services.lines.assign');
                     Route::post('/servisler/{order}/satirlar/{line}/iptal', [ServiceLineController::class, 'cancel'])->scopeBindings()->name('services.lines.cancel');
 
@@ -144,6 +152,7 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                     Route::put('/tanimlar/iscilik/{definition}', [LaborController::class, 'update'])->name('labor.update');
                     Route::post('/tanimlar/iscilik/{definition}/durum', [LaborController::class, 'toggle'])->name('labor.toggle');
                 });
+                Route::get('/servisler/{order}/dokum', [ServiceOrderController::class, 'statement'])->middleware('izin:servis.goruntule')->name('services.statement');
                 Route::middleware('izin:servis.goruntule|servis.atanan')->group(function (): void {
                     Route::get('/servisler/{order}', [ServiceOrderController::class, 'show'])->name('services.show');
                     Route::get('/servisler/{order}/yazdir', [ServiceOrderController::class, 'print'])->name('services.print');
@@ -212,6 +221,34 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                         Route::get('/hareketler', [MovementController::class, 'index'])->name('movements.index');
                         Route::get('/depolar', [WarehouseController::class, 'index'])->name('warehouses.index');
                         Route::get('/urunler/{product}', [ProductController::class, 'show'])->name('products.show');
+                    });
+                });
+
+                // Cari ve kasa (Aşama 8). Tedarikçi carisi ayrıca maliyet.goruntule ister (denetleyicide).
+                Route::name('accounting.')->group(function (): void {
+                    Route::middleware('izin:cari.goruntule')->group(function (): void {
+                        Route::get('/cari', [AccountController::class, 'index'])->name('index');
+                        Route::get('/cari/hesaplar/{account}', [AccountController::class, 'show'])->name('accounts.show');
+                    });
+                    Route::middleware('izin:cari.tahsilat')->group(function (): void {
+                        Route::post('/cari/hesaplar/{account}/tahsilat', [PaymentController::class, 'collect'])->name('payments.collect');
+                        Route::get('/cari/tahsilatlar/{payment}/makbuz', [PaymentController::class, 'receipt'])->name('payments.receipt');
+                    });
+                    Route::middleware('izin:cari.odeme')->group(function (): void {
+                        Route::post('/cari/hesaplar/{account}/iade', [PaymentController::class, 'refund'])->name('payments.refund');
+                        Route::post('/cari/hesaplar/{account}/odeme', [PaymentController::class, 'paySupplier'])->name('payments.supplier');
+                        Route::post('/cari/tahsilatlar/{payment}/iptal', [PaymentController::class, 'cancel'])->name('payments.cancel');
+                        Route::post('/cari/hesaplar/{account}/kayit', [AccountController::class, 'storeEntry'])->name('entries.store');
+                        Route::post('/cari/hesaplar/{account}/hareketler/{transaction}/ters', [AccountController::class, 'reverseEntry'])->scopeBindings()->name('entries.reverse');
+                        Route::put('/cari/hesaplar/{account}/risk-limiti', [AccountController::class, 'riskLimit'])->name('risk-limit');
+
+                        Route::get('/kasa', [CashAccountController::class, 'index'])->name('cash.index');
+                        Route::post('/kasa', [CashAccountController::class, 'store'])->name('cash.store');
+                        Route::post('/kasa/transfer', [CashAccountController::class, 'transfer'])->name('cash.transfer');
+                        Route::get('/kasa/{cashAccount}', [CashAccountController::class, 'show'])->whereNumber('cashAccount')->name('cash.show');
+                        Route::put('/kasa/{cashAccount}', [CashAccountController::class, 'update'])->whereNumber('cashAccount')->name('cash.update');
+                        Route::post('/kasa/{cashAccount}/hareket', [CashAccountController::class, 'storeMovement'])->whereNumber('cashAccount')->name('cash.movements.store');
+                        Route::post('/kasa/{cashAccount}/hareketler/{movement}/ters', [CashAccountController::class, 'reverse'])->whereNumber('cashAccount')->scopeBindings()->name('cash.movements.reverse');
                     });
                 });
 

@@ -25,6 +25,13 @@
                 <div class="form-text">Kapalıyken imza isteğe bağlıdır; tablette parmakla atılır.</div>
             </div>
         </div>
+        <div class="card-header border-top">Servis fiyatlandırma</div>
+        <div class="card-body">
+            <label class="form-label" for="discountLimit">Danışman indirim sınırı (%)</label>
+            <input id="discountLimit" name="servis_indirim_siniri" value="{{ old('servis_indirim_siniri', \App\Modules\Core\Support\Decimal::forInput($discountLimit)) }}" class="form-control @error('servis_indirim_siniri') is-invalid @enderror" style="max-width: 120px" inputmode="decimal">
+            @error('servis_indirim_siniri')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            <div class="form-text">Satır indirimi, genel indirim ve kart fiyatının altındaki birim fiyat birlikte sayılır. Ayarları değiştirme yetkisi olanlar bu sınıra bağlı değildir.</div>
+        </div>
         <div class="card-header border-top">Stok</div>
         <div class="card-body">
             <div class="form-check form-switch">

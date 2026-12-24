@@ -26,7 +26,7 @@ class PanelMenu
                 ['label' => 'Servis', 'route' => 'panel.services.index', 'active' => 'panel.services.*', 'permissions' => ['servis.goruntule', 'servis.atanan']],
                 ['label' => 'Randevular', 'route' => 'panel.appointments.index', 'active' => 'panel.appointments.*', 'permissions' => ['randevu.goruntule']],
                 ['label' => 'Stok', 'route' => 'panel.stock.products.index', 'active' => 'panel.stock.*', 'permissions' => ['stok.goruntule']],
-                ['label' => 'Cari ve kasa', 'route' => null, 'active' => null, 'permissions' => ['cari.goruntule']],
+                ['label' => 'Cari ve kasa', 'route' => 'panel.accounting.index', 'active' => 'panel.accounting.*', 'permissions' => ['cari.goruntule']],
                 ['label' => 'Raporlar', 'route' => null, 'active' => null, 'permissions' => ['rapor.servis', 'rapor.finans', 'rapor.stok']],
             ]],
             ['label' => 'Tanımlar', 'items' => [
