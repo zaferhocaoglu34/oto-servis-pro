@@ -9,6 +9,7 @@ use App\Modules\Core\Support\ActivityLogger;
 use App\Modules\Core\Support\DocumentNumbers;
 use App\Modules\Customer\Enums\CustomerType;
 use App\Modules\Customer\Models\Customer;
+use App\Modules\Service\Support\ServiceTracking;
 use App\Modules\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,7 @@ class CustomerService
         private readonly DocumentNumbers $numbers,
         private readonly CurrentAccountService $accounts,
         private readonly ActivityLogger $activity,
+        private readonly ServiceTracking $tracking,
     ) {}
 
     /**
@@ -112,7 +114,7 @@ class CustomerService
 
     /**
      * KVKK silme talebi: kişisel veriler geri alınamaz şekilde silinir; müşteri no, cari hesap,
-     * araçlar ve servis geçmişi mali kayıt olarak kalır.
+     * araçlar ve servis geçmişi mali kayıt olarak kalır. Müşterinin takip bağlantıları kapanır.
      */
     public function anonymize(Customer $customer, ?Employee $actor = null): void
     {
@@ -147,6 +149,7 @@ class CustomerService
             ])->save();
 
             $this->accounts->syncCustomer($locked);
+            $this->tracking->revokeForCustomer($locked->id, $actor);
             $this->activity->log('customer.anonymized', $locked, null, ['customer_no' => $locked->customer_no], $actor);
         });
     }

@@ -26,7 +26,7 @@ use Illuminate\Support\Str;
 
 /**
  * Servis kabulü ve servis bilgilerinin düzenlenmesi. Kabulde servis, kontrol listesi, km kaydı,
- * (gerekirse) yeni müşteri/araç ve randevu bağlantısı tek transaction'da yazılır.
+ * (gerekirse) yeni müşteri/araç, randevu bağlantısı ve müşteri takip bağlantısı tek transaction'da yazılır.
  */
 class ServiceIntake
 {
@@ -60,6 +60,7 @@ class ServiceIntake
         private readonly CustomerService $customers,
         private readonly VehicleService $vehicles,
         private readonly ActivityLogger $activity,
+        private readonly ServiceTracking $tracking,
     ) {}
 
     /**
@@ -148,6 +149,8 @@ class ServiceIntake
                 'customer_id' => $vehicle->customer_id,
                 'appointment_id' => $appointment?->id,
             ], $actor);
+
+            $this->tracking->ensure($order, $actor);
 
             ServiceStatusChanged::dispatch($order->id, null, ServiceStatus::Received);
 

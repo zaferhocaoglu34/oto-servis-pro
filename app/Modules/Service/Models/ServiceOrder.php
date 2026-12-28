@@ -152,6 +152,12 @@ class ServiceOrder extends TenantModel
         return $this->hasOne(ServiceInspection::class);
     }
 
+    /** @return HasOne<ServiceTrackingLink, $this> */
+    public function trackingLink(): HasOne
+    {
+        return $this->hasOne(ServiceTrackingLink::class);
+    }
+
     /** @return HasMany<ServiceApproval, $this> */
     public function approvals(): HasMany
     {

@@ -123,9 +123,30 @@ function initModelOptions() {
     apply();
 }
 
+// "Kopyala" düğmesi: pano izni yoksa metni seçili bırakır, kullanıcı elle kopyalar.
+function initCopyButtons() {
+    document.querySelectorAll('[data-copy]').forEach((button) => {
+        const source = document.querySelector(button.dataset.copy);
+        const label = button.textContent;
+        button.addEventListener('click', async () => {
+            source.select();
+            try {
+                await navigator.clipboard.writeText(source.value);
+                button.textContent = 'Kopyalandı';
+            } catch {
+                button.textContent = 'Seçildi, kopyalayın';
+            }
+            setTimeout(() => {
+                button.textContent = label;
+            }, 2000);
+        });
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initCustomerForms();
     initOwnerMode();
     initCustomerLookups();
     initModelOptions();
+    initCopyButtons();
 });
