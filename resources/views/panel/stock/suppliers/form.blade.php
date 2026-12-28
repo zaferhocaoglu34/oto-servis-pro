@@ -27,7 +27,7 @@
                 <label class="form-label" for="notes">Not</label>
                 <textarea id="notes" name="notes" rows="2" class="form-control @error('notes') is-invalid @enderror" maxlength="2000">{{ old('notes', $supplier->notes) }}</textarea>
             </div>
-            <div class="col-12 form-text">Tedarikçi borcu (cari) ücretlendirme ve cari aşamasında (Aşama 8) açılacak.</div>
+            <div class="col-12 form-text">Kart kaydedilince tedarikçinin cari hesabı açılır; borç kesinleşen alış faturalarından oluşur.</div>
         </div>
         <div class="card-footer d-flex gap-2">
             <button class="btn btn-primary">Kaydet</button>

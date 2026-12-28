@@ -56,7 +56,7 @@
                 <label class="form-label" for="sale_price">Satış fiyatı (TL)</label>
                 <input id="sale_price" name="sale_price" value="{{ old('sale_price', $raw('sale_price')) }}" class="form-control @error('sale_price') is-invalid @enderror" inputmode="decimal">
                 @error('sale_price')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                <div class="form-text">Servis satırına Aşama 8'de (ücretlendirme) yansır.</div>
+                <div class="form-text">Servis satırına bu fiyat ve KDV oranı gelir.</div>
             </div>
             <div class="col-md-2">
                 <label class="form-label" for="vat_rate">KDV %</label>

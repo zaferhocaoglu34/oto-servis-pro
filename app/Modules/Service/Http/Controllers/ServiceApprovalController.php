@@ -46,12 +46,13 @@ class ServiceApprovalController extends Controller
         $data = $request->validate([
             'decision' => ['required', Rule::in(['approved', 'rejected'])],
             'note' => ['nullable', 'string', 'max:500'],
+            'confirm_amount' => ['nullable', 'boolean'],
         ]);
 
         try {
-            $this->approvals->respond($approval, $data['decision'] === 'approved', $data['note'] ?? null, $employee);
+            $this->approvals->respond($approval, $data['decision'] === 'approved', $data['note'] ?? null, $employee, $request->boolean('confirm_amount'));
         } catch (BusinessRuleViolation $e) {
-            return back()->withErrors(['approval' => $e->getMessage()]);
+            return back()->withInput()->withErrors([$e->field === 'confirm_amount' ? $e->field : 'approval' => $e->getMessage()]);
         }
 
         return back()->with('status', $data['decision'] === 'approved' ? 'Müşteri onayı kaydedildi; satırlar kesinleşti.' : 'Müşterinin reddi kaydedildi.');

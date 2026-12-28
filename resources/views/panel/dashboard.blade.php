@@ -9,6 +9,13 @@
             <p class="text-secondary mb-0">Müşteri, araç ve servis ekranları sonraki sürümlerde bu panele eklenecek.</p>
         </div>
     </div>
+    @if (! empty($reconciliation['issues']))
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-semibold">Mutabakat uyarısı</div>
+            <p class="mb-1 small">{{ \Illuminate\Support\Carbon::parse($reconciliation['checked_at'])->timezone('Europe/Istanbul')->format('d.m.Y H:i') }} denetiminde kayıtlı bakiye ile hareketlerin toplamı arasında fark bulundu. Kayıtlar kendiliğinden düzeltilmedi; destek ekibine bildirin.</p>
+            <ul class="mb-0 small">@foreach ($reconciliation['issues'] as $issue)<li>{{ $issue }}</li>@endforeach</ul>
+        </div>
+    @endif
     @if ($criticalCount !== null)
         <div class="row g-3 mb-3">
             <div class="col-sm-6 col-lg-3">

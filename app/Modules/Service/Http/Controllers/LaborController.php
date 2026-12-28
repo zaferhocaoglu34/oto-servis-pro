@@ -40,6 +40,9 @@ class LaborController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'category_id' => ['nullable', 'integer', Rule::exists('tenant.labor_categories', 'id')],
             'standard_hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
+            'unit_price' => ['nullable', 'string', 'max:20'],
+            'price_includes_vat' => ['nullable', 'boolean'],
+            'vat_rate' => ['nullable', 'string', 'max:6'],
         ], ['code.regex' => 'Kod yalnız harf, rakam, nokta, tire ve alt çizgi içerebilir.'], ['code' => 'kod', 'name' => 'ad', 'standard_hours' => 'standart süre']);
 
         return $this->run(fn () => $this->catalog->addDefinition($data, $this->actor($request)), 'İşçilik eklendi.');
@@ -51,6 +54,9 @@ class LaborController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'category_id' => ['nullable', 'integer', Rule::exists('tenant.labor_categories', 'id')],
             'standard_hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
+            'unit_price' => ['nullable', 'string', 'max:20'],
+            'price_includes_vat' => ['nullable', 'boolean'],
+            'vat_rate' => ['nullable', 'string', 'max:6'],
         ], [], ['name' => 'ad', 'standard_hours' => 'standart süre']);
 
         return $this->run(fn () => $this->catalog->updateDefinition($definition, $data, $this->actor($request)), 'İşçilik güncellendi.');

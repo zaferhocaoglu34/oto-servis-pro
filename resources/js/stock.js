@@ -74,6 +74,9 @@ function initServiceProductSearch() {
                 return;
             }
             info.textContent = match.tracked ? `Depoda (${form.dataset.warehouse ?? 'varsayılan'}): ${match.available} ${match.unit ?? ''}` : 'Stok takibi kapalı ürün';
+            if (match.price) {
+                info.textContent += ` · ${match.price}`;
+            }
             info.className = match.short ? 'form-text text-danger' : 'form-text';
         };
         const search = async () => {

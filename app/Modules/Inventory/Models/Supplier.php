@@ -7,7 +7,7 @@ use App\Modules\Tenancy\Models\TenantModel;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** Tedarikçi kartı (TD-00001). Tedarikçi carisi Aşama 8'de açılır. */
+/** Tedarikçi kartı (TD-00001). Kart açılınca tedarikçi carisi de açılır. */
 class Supplier extends TenantModel
 {
     use HasPublicUuid;

@@ -21,6 +21,14 @@ class TenantSettings
     /** Servis kabulünde müşteri imzası zorunlu mu (Aşama 6, varsayılan kapalı). */
     public const SERVICE_SIGNATURE_REQUIRED = 'servis.imza_zorunlu';
 
+    /** Danışmanın yapabileceği en yüksek toplam indirim, yüzde (Aşama 8). */
+    public const DISCOUNT_LIMIT = 'servis.indirim_siniri';
+
+    public const DISCOUNT_LIMIT_DEFAULT = '10';
+
+    /** Son gece mutabakatının sonucu (Aşama 8). */
+    public const RECONCILIATION = 'mutabakat.son_sonuc';
+
     public function get(string $key, mixed $default = null): mixed
     {
         $setting = Setting::query()->where('key', $key)->first();

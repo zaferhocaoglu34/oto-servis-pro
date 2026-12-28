@@ -132,7 +132,11 @@ class CustomerController extends Controller
             ['confirm_no' => 'müşteri no'],
         );
 
-        $this->customers->anonymize($customer, $this->actor($request));
+        try {
+            $this->customers->anonymize($customer, $this->actor($request));
+        } catch (BusinessRuleViolation $e) {
+            throw $e->toValidationException();
+        }
 
         return redirect()->route('panel.customers.show', $customer)->with('status', 'Müşterinin kişisel verileri silindi; kayıt anonimleştirildi.');
     }

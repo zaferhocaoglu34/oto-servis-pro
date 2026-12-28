@@ -9,11 +9,22 @@
         $vehicle = $order->vehicle;
         $customer = $order->customer;
         $openForm = session('transition_to');
+        $M = \App\Modules\Core\Support\Money::class;
+        $D = \App\Modules\Core\Support\Decimal::class;
+        $underRevision = $order->isUnderRevision();
+        // Kapanmış serviste satır değişmez; teslim sonrası yalnız açık revizyonda, revizyon yetkisiyle değişir.
+        $editable = ($open && ! $order->is_locked) || ($underRevision && $revises && ! $panelRestricted);
+        $needsClosing = $open && $closes && $order->status === \App\Modules\Service\Enums\ServiceStatus::Ready && $order->closed_at === null;
+        $canReopen = in_array(\App\Modules\Service\Enums\ServiceStatus::InProgress, $transitions, true) && $order->status === \App\Modules\Service\Enums\ServiceStatus::Ready;
+        $canClose = in_array(\App\Modules\Service\Enums\ServiceStatus::Ready, $transitions, true);
+        $remaining = $seesPrices ? $D::sub((string) $order->grand_total, $paid, 2) : null;
+        $cashOptions = $cashAccounts->mapWithKeys(fn ($a) => [$a->id => $a->name.' ('.$a->account_type->label().')'])->all();
         $plainTransitions = collect($transitions)->reject(fn ($s) => in_array($s, [
             \App\Modules\Service\Enums\ServiceStatus::AwaitingApproval,
             \App\Modules\Service\Enums\ServiceStatus::Delivered,
             \App\Modules\Service\Enums\ServiceStatus::Cancelled,
-        ], true));
+            \App\Modules\Service\Enums\ServiceStatus::Ready,
+        ], true) || ($canReopen && $s === \App\Modules\Service\Enums\ServiceStatus::InProgress));
         $canDeliver = in_array(\App\Modules\Service\Enums\ServiceStatus::Delivered, $transitions, true);
         $canCancel = in_array(\App\Modules\Service\Enums\ServiceStatus::Cancelled, $transitions, true);
         $canRequestApproval = $manages && $order->status->canMoveTo(\App\Modules\Service\Enums\ServiceStatus::AwaitingApproval) && $draftCount > 0;
@@ -36,6 +47,7 @@
             </div>
         </div>
         <div class="d-flex gap-2">
+            @if ($seesPrices)<a href="{{ route('panel.services.statement', $order) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">Servis dökümü</a>@endif
             <a href="{{ route('panel.services.print', $order) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">İş emri yazdır</a>
             @if ($manages && $open)
                 <a href="{{ route('panel.services.edit', $order) }}" class="btn btn-sm btn-outline-primary">Düzenle</a>
@@ -43,7 +55,39 @@
         </div>
     </div>
 
-    @if ($open && ($plainTransitions->isNotEmpty() || $canDeliver || $canCancel || $canRequestApproval))
+    @if ($underRevision)
+        <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-start gap-2" role="alert">
+            <span>Revizyon {{ $order->revision_no }} sürüyor. Eski borç ve tahsilatlar duruyor; tutar değişirse cari kaydı revizyon tamamlanınca güncellenir.</span>
+            @if ($editable)
+                <form method="POST" action="{{ route('panel.services.revision.complete', $order) }}" class="d-flex flex-wrap align-items-center gap-2">
+                    @csrf
+                    <input type="hidden" name="lock_version" value="{{ $order->lock_version }}"><input type="hidden" name="expected_total" value="{{ $order->grand_total }}">
+                    @error('confirm_zero_price')<div class="form-check"><input class="form-check-input" type="checkbox" name="confirm_zero_price" value="1" id="revision_zero"><label class="form-check-label small" for="revision_zero">{{ $message }} Ücretsiz, onaylıyorum.</label></div>@enderror
+                    <button type="submit" class="btn btn-sm btn-success">Revizyonu tamamla ({{ $M::format((string) $order->grand_total) }})</button>
+                </form>
+            @endif
+        </div>
+    @elseif ($revises && ! $panelRestricted && $order->status === \App\Modules\Service\Enums\ServiceStatus::Delivered && $order->closed_at !== null)
+        <details class="osp-action mb-3" @error('reason') open @enderror>
+            <summary class="btn btn-sm btn-outline-secondary">Kapalı servisi revize et</summary>
+            <form method="POST" action="{{ route('panel.services.revision.start', $order) }}" class="card card-body mt-2" style="max-width: 420px" novalidate>
+                @csrf
+                <input type="hidden" name="lock_version" value="{{ $order->lock_version }}">
+                <label class="form-label small" for="revision_reason">Revizyon gerekçesi</label>
+                <input id="revision_reason" name="reason" value="{{ old('reason') }}" class="form-control form-control-sm @error('reason') is-invalid @enderror" maxlength="255" required>
+                @error('reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                <button type="submit" class="btn btn-sm btn-warning mt-2">Revizyonu başlat</button>
+            </form>
+        </details>
+    @endif
+
+    @if ($needsClosing)
+        <div class="alert alert-warning" role="alert">Bu servis fiyatlandırma gelmeden önce "Teslime hazır" yapılmış. Satırları fiyatlandırın, sonra servisi kapatın; teslim ancak bundan sonra yapılabilir.
+            @include('panel.services._close_form', ['action' => route('panel.services.close', $order), 'button' => 'Servisi kapat', 'to' => null])
+        </div>
+    @endif
+
+    @if ($open && ($canClose || $plainTransitions->isNotEmpty() || $canDeliver || $canCancel || $canRequestApproval))
         <div class="card mb-3">
             <div class="card-body d-flex flex-wrap gap-2 align-items-start">
                 @foreach ($plainTransitions as $target)
@@ -54,6 +98,29 @@
                         <button type="submit" class="btn btn-sm {{ $target === \App\Modules\Service\Enums\ServiceStatus::Ready ? 'btn-success' : 'btn-outline-primary' }}">→ {{ $target->label() }}</button>
                     </form>
                 @endforeach
+
+                @if ($canClose)
+                    <details class="osp-action" @if ($openForm === 'ready') open @endif>
+                        <summary class="btn btn-sm btn-success">Kapat → Teslime hazır</summary>
+                        @include('panel.services._close_form', ['action' => route('panel.services.transition', $order), 'button' => 'Servisi kapat', 'to' => 'ready'])
+                    </details>
+                @endif
+
+                @if ($canReopen)
+                    <details class="osp-action" @if ($openForm === 'in_progress') open @endif>
+                        <summary class="btn btn-sm btn-outline-primary">İşleme geri al</summary>
+                        <form method="POST" action="{{ route('panel.services.transition', $order) }}" class="card card-body mt-2" style="min-width: 320px" novalidate>
+                            @csrf
+                            <input type="hidden" name="to" value="in_progress">
+                            <input type="hidden" name="lock_version" value="{{ $order->lock_version }}">
+                            <label class="form-label small" for="reopen_reason">Gerekçe</label>
+                            <input id="reopen_reason" name="reason" value="{{ $openForm === 'in_progress' ? old('reason') : '' }}" class="form-control form-control-sm {{ $openForm === 'in_progress' && $errors->has('reason') ? 'is-invalid' : '' }}" maxlength="255" required>
+                            @if ($openForm === 'in_progress')<div class="invalid-feedback">{{ $errors->first('reason') }}</div>@endif
+                            <div class="form-text">Müşteriye yazılan borç geri alınır, satırlar yeniden değiştirilebilir.</div>
+                            <button type="submit" class="btn btn-sm btn-primary mt-2">Geri al</button>
+                        </form>
+                    </details>
+                @endif
 
                 @if ($canRequestApproval)
                     <details class="osp-action" @if ($errors->has('approval') && ! $pendingApproval) open @endif>
@@ -74,7 +141,7 @@
                     </details>
                 @endif
 
-                @if ($canDeliver)
+                @if ($canDeliver && $order->closed_at !== null)
                     <details class="osp-action" @if ($openForm === 'delivered') open @endif>
                         <summary class="btn btn-sm btn-success">Teslim et</summary>
                         <form method="POST" action="{{ route('panel.services.transition', $order) }}" class="card card-body mt-2" style="min-width: 320px" novalidate>
@@ -93,7 +160,23 @@
                                     <label class="form-check-label small" for="delivery_confirm_km">Düşük kilometre doğru, kaydet</label>
                                 </div>
                             @enderror
-                            <div class="form-text">Ücret ve ödeme Aşama 8'de bu adıma eklenecek.</div>
+                            @if ($seesPrices)
+                                <div class="border-top mt-3 pt-2 small">Servis tutarı <strong>{{ $M::format((string) $order->grand_total) }}</strong>, kalan <strong>{{ $M::format($remaining) }}</strong></div>
+                            @endif
+                            @if ($collects && $cashOptions !== [])
+                                <input type="hidden" name="collection_key" value="{{ \Illuminate\Support\Str::uuid7() }}">
+                                <label class="form-label small mt-2" for="collection_amount">Şimdi alınan tahsilat (TL, isteğe bağlı)</label>
+                                <input id="collection_amount" name="collection_amount" value="{{ old('collection_amount', $D::cmp($remaining, '0') > 0 && $account && $D::cmp((string) $account->balance, '0') > 0 ? $D::forInput($remaining) : '') }}" class="form-control form-control-sm @error('collection_amount') is-invalid @enderror" inputmode="decimal" autocomplete="off">
+                                @error('collection_amount')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                <label class="form-label small mt-2" for="collection_cash_account_id">Hesap</label>
+                                <select id="collection_cash_account_id" name="collection_cash_account_id" class="form-select form-select-sm @error('collection_cash_account_id') is-invalid @enderror">
+                                    @foreach ($cashOptions as $id => $label)<option value="{{ $id }}" @selected((int) old('collection_cash_account_id') === $id)>{{ $label }}</option>@endforeach
+                                </select>
+                                @error('collection_cash_account_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                <div class="form-text">Para alınmadıysa tutarı silin; borç müşterinin carisinde kalır.</div>
+                            @elseif ($collects)
+                                <div class="form-text">Tahsilat için önce Cari ve kasa ekranından bir kasa hesabı tanımlanmalı.</div>
+                            @endif
                             <button type="submit" class="btn btn-sm btn-success mt-2">Teslim edildi olarak kaydet</button>
                         </form>
                     </details>
@@ -107,8 +190,8 @@
                             <input type="hidden" name="to" value="cancelled">
                             <input type="hidden" name="lock_version" value="{{ $order->lock_version }}">
                             <label class="form-label small" for="cancel_reason">İptal nedeni</label>
-                            <input id="cancel_reason" name="reason" value="{{ old('reason') }}" class="form-control form-control-sm @error('reason') is-invalid @enderror" maxlength="255" required>
-                            @error('reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <input id="cancel_reason" name="reason" value="{{ $openForm === 'cancelled' ? old('reason') : '' }}" class="form-control form-control-sm {{ $openForm === 'cancelled' && $errors->has('reason') ? 'is-invalid' : '' }}" maxlength="255" required>
+                            @if ($openForm === 'cancelled')<div class="invalid-feedback">{{ $errors->first('reason') }}</div>@endif
                             <button type="submit" class="btn btn-sm btn-danger mt-2">İptal et</button>
                         </form>
                     </details>
@@ -195,7 +278,7 @@
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0">
-                        <thead><tr><th>Tür</th><th>Açıklama</th><th class="text-end">Miktar</th><th>Teknisyen</th><th>Durum</th><th></th></tr></thead>
+                        <thead><tr><th>Tür</th><th>Açıklama</th><th class="text-end">Miktar</th><th>Teknisyen</th><th>Durum</th>@if ($seesPrices)<th class="text-end">Birim fiyat</th><th class="text-end">İndirim</th><th class="text-end">Tutar</th>@endif<th></th></tr></thead>
                         <tbody>
                             @forelse ($order->items as $line)
                                 @php($mine = $manages || $line->technician_id === $currentEmployee->id)
@@ -207,7 +290,7 @@
                                     </td>
                                     <td class="text-end">{{ $line->quantityForDisplay() }}</td>
                                     <td>
-                                        @if ($manages && $open && $line->status !== \App\Modules\Service\Enums\LineStatus::Cancelled)
+                                        @if ($manages && $editable && $line->status !== \App\Modules\Service\Enums\LineStatus::Cancelled)
                                             <form method="POST" action="{{ route('panel.services.lines.assign', [$order, $line]) }}" class="d-flex gap-1">
                                                 @csrf
                                                 <select name="technician_id" class="form-select form-select-sm" aria-label="Teknisyen" data-autosubmit>
@@ -223,8 +306,36 @@
                                         @endif
                                     </td>
                                     <td><span class="badge text-bg-{{ $line->status->badge() }}">{{ $line->status->label() }}</span></td>
+                                    @if ($seesPrices)
+                                        <td class="text-end text-nowrap">{{ $M::format((string) $line->unit_price, false) }}<div class="small text-secondary">{{ $line->price_includes_vat ? 'KDV dahil' : '+ KDV' }} %{{ $D::forDisplay((string) $line->vat_rate) }}</div></td>
+                                        <td class="text-end text-nowrap">{{ $D::isZero((string) $line->discount_amount) ? '—' : $M::format((string) $line->discount_amount, false) }}@unless ($D::isZero((string) $line->discount_rate))<div class="small text-secondary">%{{ $D::forDisplay((string) $line->discount_rate) }}</div>@endunless</td>
+                                        <td class="text-end text-nowrap fw-semibold">{{ $M::format((string) $line->line_total, false) }}</td>
+                                    @endif
                                     <td class="text-end text-nowrap">
-                                        @if ($open && $works && $mine && $line->status === \App\Modules\Service\Enums\LineStatus::Draft)
+                                        @if ($editable && $manages && $seesPrices && $line->status !== \App\Modules\Service\Enums\LineStatus::Cancelled)
+                                            <details class="d-inline-block osp-action">
+                                                <summary class="btn btn-sm btn-link p-0 me-2">Fiyat</summary>
+                                                <form method="POST" action="{{ route('panel.services.lines.price', [$order, $line]) }}" class="card card-body mt-1 text-start" style="min-width: 280px" novalidate>
+                                                    @csrf @method('PUT')
+                                                    <label class="form-label small mb-1" for="price_{{ $line->id }}">Birim fiyat (TL)</label>
+                                                    <input id="price_{{ $line->id }}" name="unit_price" value="{{ $D::forInput((string) $line->unit_price) }}" class="form-control form-control-sm mb-1" inputmode="decimal">
+                                                    <div class="d-flex gap-2 mb-1">
+                                                        <select name="price_includes_vat" class="form-select form-select-sm" aria-label="KDV"><option value="1" @selected($line->price_includes_vat)>KDV dahil</option><option value="0" @selected(! $line->price_includes_vat)>KDV hariç</option></select>
+                                                        <input name="vat_rate" value="{{ $D::forInput((string) $line->vat_rate) }}" class="form-control form-control-sm" style="max-width: 80px" inputmode="decimal" aria-label="KDV oranı (%)" title="KDV oranı (%)">
+                                                    </div>
+                                                    @if ($mayDiscount)
+                                                        @php($byRate = ! $D::isZero((string) $line->discount_rate))
+                                                        <label class="form-label small mb-1" for="discount_{{ $line->id }}">İndirim</label>
+                                                        <div class="d-flex gap-2 mb-2">
+                                                            <input id="discount_{{ $line->id }}" name="discount_value" value="{{ $D::forInput((string) ($byRate ? $line->discount_rate : $line->discount_amount)) }}" class="form-control form-control-sm" inputmode="decimal">
+                                                            <select name="discount_type" class="form-select form-select-sm" style="max-width: 80px" aria-label="İndirim türü"><option value="rate" @selected($byRate)>%</option><option value="amount" @selected(! $byRate)>TL</option></select>
+                                                        </div>
+                                                    @endif
+                                                    <button type="submit" class="btn btn-sm btn-primary">Kaydet</button>
+                                                </form>
+                                            </details>
+                                        @endif
+                                        @if ($editable && $works && $mine && $line->status === \App\Modules\Service\Enums\LineStatus::Draft)
                                             <details class="d-inline-block osp-action">
                                                 <summary class="btn btn-sm btn-link p-0">Düzenle</summary>
                                                 <form method="POST" action="{{ route('panel.services.lines.update', [$order, $line]) }}" class="card card-body mt-1 text-start" style="min-width: 280px">
@@ -238,7 +349,7 @@
                                                 @csrf @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-link text-danger p-0 ms-2">Sil</button>
                                             </form>
-                                        @elseif ($open && $manages && $line->status === \App\Modules\Service\Enums\LineStatus::Approved)
+                                        @elseif ($editable && $manages && $line->status === \App\Modules\Service\Enums\LineStatus::Approved)
                                             <form method="POST" action="{{ route('panel.services.lines.cancel', [$order, $line]) }}" class="d-inline">
                                                 @csrf
                                                 <button type="submit" class="btn btn-sm btn-link text-danger p-0">İptal</button>
@@ -247,12 +358,40 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="6" class="text-secondary small">Henüz iş veya parça eklenmedi.</td></tr>
+                                <tr><td colspan="{{ $seesPrices ? 9 : 6 }}" class="text-secondary small">Henüz iş veya parça eklenmedi.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
                 </div>
-                @if ($open && $works)
+                @if ($seesPrices && $order->items->isNotEmpty())
+                    <div class="card-body border-top d-flex flex-wrap justify-content-between gap-3">
+                        <div>
+                            @if ($editable && $mayDiscount)
+                                <form method="POST" action="{{ route('panel.services.discount', $order) }}" class="d-flex flex-wrap gap-2 align-items-end" novalidate>
+                                    @csrf
+                                    <div>
+                                        <label class="form-label small mb-1" for="general_discount">Genel indirim</label>
+                                        <input id="general_discount" name="general_discount" value="{{ old('general_discount') }}" class="form-control form-control-sm @error('general_discount') is-invalid @enderror" style="max-width: 120px" inputmode="decimal">
+                                    </div>
+                                    <select name="general_discount_type" class="form-select form-select-sm" style="width: auto" aria-label="Genel indirim türü"><option value="rate">%</option><option value="amount" @selected(old('general_discount_type') === 'amount')>TL</option></select>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Uygula</button>
+                                    <button type="submit" name="clear" value="1" class="btn btn-sm btn-link">İndirimleri kaldır</button>
+                                </form>
+                                @foreach (['general_discount', 'discount_value', 'unit_price', 'vat_rate'] as $field)
+                                    @error($field)<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+                                @endforeach
+                                <div class="form-text">İndirim satırlara oranlı dağıtılır. Danışman sınırı %{{ $D::forDisplay((string) $discountLimit) }}.</div>
+                            @endif
+                        </div>
+                        <table class="table table-sm table-borderless mb-0 w-auto text-end small">
+                            <tr><td>Ara toplam (KDV dahil)</td><td class="text-nowrap">{{ $M::format((string) $order->subtotal) }}</td></tr>
+                            @unless ($D::isZero((string) $order->discount_total))<tr><td>İndirim</td><td class="text-nowrap">-{{ $M::format((string) $order->discount_total) }}</td></tr>@endunless
+                            <tr><td>İçindeki KDV</td><td class="text-nowrap">{{ $M::format((string) $order->vat_total) }}</td></tr>
+                            <tr class="fw-semibold fs-6"><td>Genel toplam</td><td class="text-nowrap">{{ $M::format((string) $order->grand_total) }}</td></tr>
+                        </table>
+                    </div>
+                @endif
+                @if ($editable && $works)
                     <form method="POST" action="{{ route('panel.services.lines.store', $order) }}" class="card-footer row g-2 align-items-end" novalidate data-line-entry data-products-url="{{ route('panel.services.lines.products', $order) }}">
                         @csrf
                         <div class="col-md-2">
@@ -303,8 +442,14 @@
                                 </select>
                             </div>
                         @endif
+                        @if ($manages && $seesPrices)
+                            <div class="col-md-2">
+                                <label class="form-label small" for="line_unit_price">Birim fiyat (TL)</label>
+                                <input id="line_unit_price" name="unit_price" value="{{ old('unit_price') }}" class="form-control form-control-sm @error('unit_price') is-invalid @enderror" inputmode="decimal" placeholder="Karttan">
+                            </div>
+                        @endif
                         <div class="col-md-1"><button type="submit" class="btn btn-sm btn-primary w-100">Ekle</button></div>
-                        <div class="col-12 form-text">Parça satırında stoktan ürün seçin (barkod okuyucu da çalışır); açıklama boşsa ürün adı yazılır. Parça, satır onaylanınca servisin şubesinin deposundan düşer. Stok kartı olmayan parça yalnız açıklamayla girilebilir. Fiyatlar Aşama 8'de.</div>
+                        <div class="col-12 form-text">Parça satırında stoktan ürün seçin (barkod okuyucu da çalışır); açıklama boşsa ürün adı yazılır. Parça, satır onaylanınca servisin şubesinin deposundan düşer. Stok kartı olmayan parça yalnız açıklamayla girilebilir.{{ $manages && $seesPrices ? ' Fiyat boş bırakılırsa ürün veya işçilik kartındaki fiyat ve KDV gelir; kartsız satırda yazılan fiyat KDV dahildir.' : '' }}</div>
                     </form>
                 @endif
             </div>
@@ -345,6 +490,29 @@
         </div>
 
         <div class="col-xl-4">
+            @if ($seesPrices)
+                <div class="card mb-3">
+                    <div class="card-header d-flex justify-content-between"><span>Ödeme</span>@if ($order->closed_at)<span class="badge text-bg-success">Tutar kesin</span>@else<span class="badge text-bg-secondary">Tutar kesinleşmedi</span>@endif</div>
+                    <div class="card-body small">
+                        <div class="d-flex justify-content-between"><span>Genel toplam</span><strong>{{ $M::format((string) $order->grand_total) }}</strong></div>
+                        <div class="d-flex justify-content-between"><span>Bu servise alınan</span><span>{{ $M::format($paid) }}</span></div>
+                        <div class="d-flex justify-content-between"><span>Kalan</span><strong>{{ $M::format($remaining) }}</strong></div>
+                        @foreach ($payments as $payment)
+                            @php($void = $payment->status === \App\Modules\Accounting\Enums\PaymentStatus::Cancelled)
+                            <div class="d-flex justify-content-between text-secondary {{ $void ? 'text-decoration-line-through' : '' }}">
+                                <span>@if ($collects)<a href="{{ route('panel.accounting.payments.receipt', $payment) }}" target="_blank" rel="noopener">{{ $payment->payment_no }}</a>@else{{ $payment->payment_no }}@endif · {{ $payment->method->label() }} · {{ $payment->paid_at->timezone($tz)->format('d.m.Y') }}</span>
+                                <span>{{ $M::format((string) $payment->amount) }}</span>
+                            </div>
+                        @endforeach
+                        @if ($account && \App\Modules\Panel\Http\Middleware\RequirePermission::allows($currentEmployee, ['cari.goruntule']))
+                            <div class="border-top mt-2 pt-2 d-flex justify-content-between"><a href="{{ route('panel.accounting.accounts.show', $account) }}">Müşteri carisi</a><span>{{ $M::format((string) $account->balance) }}</span></div>
+                            @if ($collects && ! $panelRestricted && $order->status !== \App\Modules\Service\Enums\ServiceStatus::Cancelled)
+                                <a href="{{ route('panel.accounting.accounts.show', [$account, 'servis' => $order->id]) }}" class="btn btn-sm btn-outline-success mt-2">{{ $order->closed_at ? 'Tahsilat al' : 'Kapora al' }}</a>
+                            @endif
+                        @endif
+                    </div>
+                </div>
+            @endif
             <div class="card mb-3">
                 <div class="card-header">Ön kontrol</div>
                 <div class="card-body small">
@@ -372,10 +540,18 @@
                                 <span class="badge text-bg-{{ $approval->status->badge() }}">{{ $approval->status->label() }}</span>
                             </div>
                             <div>{{ $approval->description }}</div>
+                            @if ($seesPrices && $approval->amount !== null)<div>Bildirilen tutar: {{ $M::format((string) $approval->amount) }}</div>@endif
                             @if ($approval->note)<div class="text-secondary">Not: {{ $approval->note }}</div>@endif
                             @if ($manages && $open && $approval->status === \App\Modules\Service\Enums\ApprovalStatus::Pending)
                                 <form method="POST" action="{{ route('panel.services.approvals.respond', [$order, $approval]) }}" class="mt-2">
                                     @csrf
+                                    @if ($seesPrices && $D::cmp((string) ($approval->amount ?? '0'), $draftTotal) !== 0)
+                                        <div class="alert alert-warning p-2 mb-1">
+                                            Onay istendikten sonra tutar {{ $M::format($draftTotal) }} oldu.
+                                            <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="confirm_amount" value="1" id="confirm_amount"><label class="form-check-label" for="confirm_amount">Yeni tutar müşteriyle teyit edildi</label></div>
+                                            @error('confirm_amount')<div class="text-danger">{{ $message }}</div>@enderror
+                                        </div>
+                                    @endif
                                     <input name="note" class="form-control form-control-sm mb-1" maxlength="500" placeholder="Not (isteğe bağlı)" aria-label="Onay notu">
                                     <button type="submit" name="decision" value="approved" class="btn btn-sm btn-success">Müşteri onayladı</button>
                                     <button type="submit" name="decision" value="rejected" class="btn btn-sm btn-outline-danger">Reddetti</button>

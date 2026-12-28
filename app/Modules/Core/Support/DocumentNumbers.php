@@ -15,6 +15,7 @@ class DocumentNumbers
         'customer' => ['prefix' => 'M-', 'pad' => 6, 'yearly' => false],
         'current_account' => ['prefix' => 'C-', 'pad' => 6, 'yearly' => false],
         'service_order' => ['prefix' => 'S{yil}-', 'pad' => 6, 'yearly' => true],
+        'payment' => ['prefix' => 'T{yil}-', 'pad' => 6, 'yearly' => true],
         'supplier' => ['prefix' => 'TD-', 'pad' => 5, 'yearly' => false],
         'stock_count' => ['prefix' => 'SY{yil}-', 'pad' => 4, 'yearly' => true],
         'stock_transfer' => ['prefix' => 'TR{yil}-', 'pad' => 4, 'yearly' => true],

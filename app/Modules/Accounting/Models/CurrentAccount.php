@@ -4,8 +4,10 @@ namespace App\Modules\Accounting\Models;
 
 use App\Modules\Accounting\Enums\CurrentAccountType;
 use App\Modules\Customer\Models\Customer;
+use App\Modules\Inventory\Models\Supplier;
 use App\Modules\Tenancy\Models\TenantModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Cari hesap. Bakiye, hareket defterinden (account_transactions) türetilen önbellektir; elle değiştirilmez.
@@ -28,9 +30,32 @@ class CurrentAccount extends TenantModel
         ];
     }
 
+    public function getRouteKeyName(): string
+    {
+        return 'code';
+    }
+
     /** @return BelongsTo<Customer, $this> */
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(Customer::class);
+        return $this->belongsTo(Customer::class)->withTrashed();
+    }
+
+    /** @return BelongsTo<Supplier, $this> */
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class)->withTrashed();
+    }
+
+    /** @return HasMany<AccountTransaction, $this> */
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(AccountTransaction::class);
+    }
+
+    /** @return HasMany<Payment, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 }

@@ -70,6 +70,12 @@ return [
         'remember_days' => 14,
     ],
 
+    'accounting' => [
+        // Aynı kişiyle aynı gün yapılan nakit işlem bu tutarı aşarsa uyarı gösterilir (tevsik zorunluluğu, TL).
+        // Sınır mevzuatla değişir; kayıt engellenmez. Boş bırakılırsa uyarı kapanır.
+        'daily_cash_limit' => (string) env('DAILY_CASH_LIMIT', '30000'),
+    ],
+
     'two_factor' => [
         'issuer' => env('APP_NAME', 'OTO SERVIS PRO'),
         // Saat kaymasına tolerans: önceki ve sonraki 30 saniyelik pencere.

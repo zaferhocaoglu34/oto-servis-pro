@@ -23,7 +23,7 @@ app/Modules/
     Models/            TenantModel (işletme modellerinin tabanı)
     Support/           TenantMigrator (işletme şemasını kurar, sürümü master'a yazar)
     Queue/             Kuyruk işlerine işletme kimliğini taşır
-    Console/           tenant:migrate, tenant:reset
+    Console/           tenant:migrate, tenant:reset, tenant:backfill-suppliers, tenant:reconcile
     Http/Middleware/   IdentifyTenant: alt alan adından işletmeyi bulur, durum kapısı, bağlamı istek sonunda kapatır
     Support/           TenantResolver (alt alan adı → işletme, 60 sn önbellek), TenantCache (işletme önekli önbellek)
   Core/                İşletme çekirdeği: şube, personel, rol/izin, ayar, sayaç, günlük, belge
@@ -41,7 +41,8 @@ app/Modules/
     Enums/             ServiceStatus (geçiş tablosu), LineType, LineStatus, ApprovalStatus, ApprovalChannel, ServicePriority
     Models/            ServiceOrder, ServiceOrderItem, ServiceOrderStatusHistory, ServiceInspection, ServiceApproval, LaborCategory, LaborDefinition
     Support/           ServiceIntake (kabul), ServiceStateMachine (geçişler), ServiceLines, ServiceApprovals, ServiceSearch,
-                       ServicePermissions, ServiceHistory, LaborCatalog
+                       ServicePermissions, ServiceHistory, LaborCatalog, LinePricing ve ServicePricing (fiyat, KDV, indirim),
+                       ServiceClosing (kapanış, borçla teslim), ServiceRevisions (teslim sonrası revizyon)
     Events/            ServiceStatusChanged (commit sonrası; WhatsApp bildirimi Aşama 10'da bağlanacak)
     Http/Controllers/  Servis, satır, onay, dosya ve işçilik ekranları
   Appointment/         Randevular (Aşama 6): gün/hafta takvimi, servise dönüştürme
@@ -52,7 +53,13 @@ app/Modules/
                        SupplierService, PurchaseService, TransferService, StockCountService, StockAdjustments,
                        ServiceStock (servis modülünün stok kapısı), ProductSearch, Quantity
     Http/Controllers/  Ürün, depo, tedarikçi, alış, transfer, sayım ve hareket ekranları
-  Accounting/          Cari hesaplar (Aşama 5'te yalnız müşteri carisinin açılışı; hareketler Aşama 8)
+  Accounting/          Cari ve kasa (Aşama 8): müşteri/tedarikçi carisi, tahsilat, iade, ödeme, kasa/banka/POS, mutabakat
+    Enums/             TransactionType, CashMovementType, CashAccountType, PaymentMethod, PaymentDirection, PaymentStatus
+    Models/            CurrentAccount, AccountTransaction, CashAccount, CashMovement, Payment
+    Support/           AccountLedger ve CashLedger (bakiyeyi değiştiren tek yerler), PaymentService, CashAccountService,
+                       ManualEntries, AccountStatement, ServicePostings ve SupplierPostings (diğer modüllerin cari kapısı),
+                       Reconciliation (gece mutabakatı), CurrentAccountService (hesap açılışı)
+    Http/Controllers/  Cari, tahsilat/ödeme ve kasa ekranları
   Panel/               İşletme paneli (Aşama 4): giriş, parola sıfırlama, 2FA, profil, menü, şube seçimi
     Http/Middleware/   AuthenticatePanelUser (panel.auth), RequirePermission (izin:...)
     Support/           PanelAccess (kim girebilir), PanelSession, PanelLoginState (kilit, 2FA bekleme), PanelMenu
@@ -180,19 +187,19 @@ Her işletmenin paneli kendi adresindedir: `https://<alt-alan>.<alan adı>/giris
 - **Yetki:** teknisyen yalnız bir satırına atandığı servisi görür ve atölye durumlarına (tespit, işlemde, parça, kalite) geçirir; şubeye bağlı personel yalnız kendi şubelerinin servis ve randevularını görür, sahip ve yönetici hepsini.
 - **Dosyalar:** JPEG, PNG, WebP ve PDF; tür dosya içeriğinden anlaşılır. Dosya başına 15 MB, servis başına 40 dosya. Fotoğraflar uzun kenarı 2000 px olacak şekilde küçültülüp EXIF'siz JPEG'e çevrilir. Dosyalar işletmenin kendi diskindedir ve yalnız 5 dakikalık imzalı bağlantıyla, servisi görebilen personele açılır.
 - **Randevu:** kayıtlı araç ya da iletişim bilgisiyle alınır, gün ve hafta görünümünde listelenir, tek tıkla servise dönüşür. Kapasite sınırı yoktur.
-- **Fiyat yok:** ücret, cari borç ve ödeme Aşama 8'de "Teslime hazır / Teslim edildi" adımlarına eklenecek.
+- **Ücret:** fiyat, cari borç ve ödeme için aşağıdaki "Ücretlendirme ve cari" bölümüne bakın.
 
 ## Parça ve stok (Aşama 7)
 
 - **Hareket defteri:** stok miktarı `stock_movements` defterinden türetilir; `product_stocks` depo bazında önbellektir ve yalnız `StockLedger` yazar. Hareketler değiştirilemez ve silinemez (veritabanı tetikleyicisi); düzeltme ters kayıtla yapılır. Testler her adımda bakiye = defter toplamı olduğunu doğrular.
 - **Maliyet:** ağırlıklı ortalama, ürün bazında (tüm depolar). Açılış, alış ve servis iadesi ortalamayı yeniden hesaplatır; çıkış, transfer, sayım farkı ve elle düzeltme güncel ortalamayla yazılır. Alış birim maliyeti indirim sonrası KDV hariç satır tutarı / miktardır. Hesaplar bcmath ile (`Core/Support/Decimal`), kayan nokta kullanılmadan yapılır.
-- **Alış faturası:** taslak düzenlenir, kesinleşince stoka girer; kesinleşmiş fatura yalnız iptal edilir ve alış maliyetiyle ters kayıt yazılır. Tedarikçi borcu Aşama 8'de açılır.
+- **Alış faturası:** taslak düzenlenir, kesinleşince stoka girer; kesinleşmiş fatura yalnız iptal edilir ve alış maliyetiyle ters kayıt yazılır. Kesinleşen faturanın genel toplamı tedarikçi carisine borcumuz olarak yazılır (Aşama 8).
 - **Servis:** parça satırı ürün kartına bağlanır (stok kodu, ad, OEM veya barkod okuyucu). Stok satır onaylanınca (müşteri onayı ya da doğrudan "İşlemde") servisin şubesinin varsayılan deposundan düşer; çıkış maliyeti satıra yazılır. Onaylı satır veya servis iptal edilince parça aynı maliyetle depoya döner. Kilit sırası: servis → ürünler (id artan) → depo bakiyeleri.
 - **Eksi stok:** `stok.negatif_stok_izni` kapalıyken (varsayılan) eksik parçalı satır onaylanmaz; mesaj hangi parçanın hangi depoda ne kadar eksik olduğunu söyler. Açıkken stok eksiye düşer ve kritik stok ekranında işaretlenir. Ayar, Ayarlar ekranındadır.
 - **Depo ve transfer:** her şubenin bir varsayılan deposu vardır, ek depo tanımlanabilir. Transfer (`TR2026-0001`) çıkış ve giriş hareketini tek transaction'da yazar. Paralel süreç testi ters sırada ürün içeren transferlerde kilitlenme olmadığını doğrular.
 - **Sayım:** depo bazında (`SY2026-0001`); servis ve alış sayım sırasında durmaz. Tamamlamada fark, o anki bakiyeye göre "sayım farkı" hareketi olarak yazılır; boş bırakılan ürün değişmez.
 - **Yetki:** `stok.goruntule` liste, kart, hareketler, depolar ve kritik stok; `stok.yonet` kart, depo, tedarikçi, transfer; alışlar ayrıca `maliyet.goruntule`; `stok.sayim` sayım ve elle düzeltme. Alış fiyatı ve maliyetler yalnız `maliyet.goruntule` ile görünür ve yazılır; teknisyen yalnız miktarı görür.
-- **Sonraya kalanlar:** servis satırında fiyat ve KDV (Aşama 8), tedarikçi carisi (Aşama 8), Excel/CSV içe aktarma ve kritik stok bildirimi.
+- **Sonraya kalanlar:** Excel/CSV içe aktarma ve kritik stok bildirimi.
 
 ## Temel kurallar
 
@@ -201,3 +208,23 @@ Her işletmenin paneli kendi adresindedir: `https://<alt-alan>.<alan adı>/giris
 - Parola, 2FA sırrı, veritabanı ve ödeme anahtarları şifreli alanlarda tutulur.
 - İşletme, abonelik, ödeme ve fatura kayıtları silinmez; denetim günlüğü yalnızca eklenebilir (veritabanı tetikleyicisiyle korunur).
 - Master modelleri `master`, işletme modelleri `tenant` bağlantısını açıkça kullanır.
+
+## Ücretlendirme ve cari (Aşama 8)
+
+- **Satır fiyatı:** birim fiyat ve KDV ürün veya işçilik kartından gelir, danışman değiştirebilir. İndirim her zaman KDV dahil tutardan düşülür, sonra KDV ayrılır; satır bazında kuruşa yuvarlanır. Genel indirim satırlara oranlı dağıtılır, artan kuruş en büyük satıra yazılır. Danışmanın toplam indirimi `servis.indirim_siniri` ayarını (varsayılan %10) aşamaz; kart fiyatının altına inmek de indirim sayılır.
+- **Kapanış:** "Teslime hazır" tutarı kilitler ve müşteriye genel toplam kadar tek borç yazar. Teslimden önce gerekçeyle geri alınır (ters kayıt); teslimden sonra yalnız `servis.revize` yetkisiyle revizyon açılır, toplam değiştiyse eski borç ters kayıtla kapanır ve yenisi yazılır.
+- **Teslim:** servis ödenmişse veya müşterinin borcu yoksa serbesttir. Borç kalıyorsa `servis.acik_bakiyeli_teslim`, borç risk limitini aşıyorsa `cari.odeme` ister. Tahsilat teslim formunda aynı transaction'da alınabilir.
+- **Defterler:** cari ve kasa bakiyesi `account_transactions` ve `cash_movements` defterlerinden türetilir; yalnız `AccountLedger` ve `CashLedger` yazar, hareketler silinmez. Artı cari bakiye hesap sahibinin işletmeye borcudur. Kilit sırası: servis → ürün → depo bakiyesi → cari hesap → kasa.
+- **Tahsilat ve ödeme:** `T2026-000001` numarası alır; form anahtarı aynı formun iki kez kaydedilmesini önler. Nakit kasaya, kart POS'a, havale bankaya yazılır. Yanlış kayıt gerekçeyle iptal edilir. Nakit kasa eksiye düşemez (yanlış tahsilatın iptali hariç). İade en çok müşterinin alacağı kadardır.
+- **Nakit uyarısı:** aynı hesapla aynı gün yapılan nakit işlem `DAILY_CASH_LIMIT` (varsayılan 30000 TL) üstüne çıkarsa uyarı gösterilir, kayıt engellenmez.
+- **Mutabakat:** her gece 03:30'da (İstanbul) `tenant:reconcile --all` stok, cari, kasa ve servis toplamlarını hareketlerle karşılaştırır. Fark bulunursa düzeltmez; genel bakışta uyarı gösterir, günlüğe yazar ve komut hata koduyla biter. Zamanlayıcının (`php artisan schedule:run`, dakikada bir) çalışması gerekir.
+- **KVKK:** cari bakiyesi sıfır olmayan müşteri anonimleştirilemez.
+
+Bu sürüme geçerken bir kez, sırayla:
+
+```bash
+php artisan tenant:migrate --all
+php artisan tenant:backfill-suppliers --all   # tedarikçi carilerini açar, kesinleşmiş alışları borç yazar; tekrar çalıştırılabilir
+```
+
+Fiyatlandırmadan önce "Teslime hazır" yapılmış servisler teslimden önce fiyatlandırılıp **Servisi kapat** ile kapatılmalıdır; teslim edilmiş eski servislere borç yazılmaz.

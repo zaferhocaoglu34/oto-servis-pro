@@ -27,6 +27,7 @@ class TenantBaselineSeeder extends Seeder
         'personel.teknisyen_girisi' => ['value' => false, 'type' => SettingType::Boolean],
         'guvenlik.iki_adimli_zorunlu' => ['value' => false, 'type' => SettingType::Boolean],
         'servis.imza_zorunlu' => ['value' => false, 'type' => SettingType::Boolean],
+        'servis.indirim_siniri' => ['value' => 10, 'type' => SettingType::Decimal],
         'numara.bicimleri' => ['value' => [
             'customer' => ['prefix' => 'M-', 'pad' => 6, 'yearly' => false],
             'supplier' => ['prefix' => 'TD-', 'pad' => 5, 'yearly' => false],

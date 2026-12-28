@@ -5,6 +5,7 @@ namespace App\Modules\Service\Support;
 use App\Modules\Core\Exceptions\BusinessRuleViolation;
 use App\Modules\Core\Models\Employee;
 use App\Modules\Core\Support\ActivityLogger;
+use App\Modules\Core\Support\DocumentNumbers;
 use App\Modules\Inventory\Support\ServiceStock;
 use App\Modules\Service\Enums\ApprovalStatus;
 use App\Modules\Service\Enums\LineStatus;
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Servis durum makinesi. Her geçiş servis satırını kilitler, izin verilen geçiş mi diye kilit altında
  * bakar; durum, geçmiş, işlem günlüğü ve yan kayıtlar (km, satır onayı) aynı transaction'da yazılır.
- * Kilit sırası: servis kaydı → araç; stok hareketinde servis kaydı → ürün → depo bakiyesi.
+ * Kilit sırası: servis kaydı → araç; mali işlemde servis kaydı → ürün → depo bakiyesi → cari hesap → kasa.
  */
 class ServiceStateMachine
 {
@@ -31,20 +32,30 @@ class ServiceStateMachine
         private readonly VehicleService $vehicles,
         private readonly ActivityLogger $activity,
         private readonly ServiceStock $stock,
+        private readonly ServicePricing $pricing,
+        private readonly ServiceClosing $closing,
+        private readonly DocumentNumbers $numbers,
     ) {}
 
     /**
      * @param  int|null  $expectedVersion  Formu açtığındaki lock_version; farklıysa başka biri değiştirmiştir.
-     * @param  array<string, mixed>  $data  Duruma özel bilgi: reason (iptal), note, delivered_to_name, delivery_km, confirm_km_rollback.
+     * @param  array<string, mixed>  $data  Duruma özel bilgi: reason (iptal, geri alma), note, delivered_to_name, delivery_km, confirm_km_rollback,
+     *                                      confirm_zero_price ve expected_total (kapanış), collection_* (teslimde tahsilat).
      */
     public function transition(ServiceOrder $order, ServiceStatus $to, Employee $actor, ?int $expectedVersion, array $data = []): ServiceOrder
     {
-        if (! ServicePermissions::mayEnter($actor, $to)) {
-            throw new BusinessRuleViolation('Bu durum değişikliği için yetkiniz yok.');
+        // Teslimde tahsilat alınabilir; numara sayacı iş transaction'ından önce hazırlanır.
+        if ($to === ServiceStatus::Delivered) {
+            $this->numbers->prepare('payment');
         }
 
         return DB::connection(TenantContext::CONNECTION)->transaction(function () use ($order, $to, $actor, $expectedVersion, $data): ServiceOrder {
             $locked = $this->lock($order, $expectedVersion);
+
+            if (! ServicePermissions::mayEnter($actor, $to, $locked->status)) {
+                throw new BusinessRuleViolation('Bu durum değişikliği için yetkiniz yok.');
+            }
+
             $this->applyLocked($locked, $to, $actor, $data);
             $order->setRawAttributes($locked->getAttributes(), true);
 
@@ -82,16 +93,12 @@ class ServiceStateMachine
 
         match ($to) {
             ServiceStatus::Cancelled => $this->cancel($locked, $actor, $data),
-            ServiceStatus::Ready => $this->ready($locked),
+            ServiceStatus::Ready => $this->ready($locked, $actor, $data),
             ServiceStatus::Delivered => $this->deliver($locked, $actor, $data),
-            ServiceStatus::InProgress => $this->start($locked, $from, $actor),
+            ServiceStatus::InProgress => $from === ServiceStatus::Ready ? $this->reopen($locked, $actor, $data) : $this->start($locked, $from, $actor),
             ServiceStatus::AwaitingApproval => $this->awaitApproval($locked),
             default => null,
         };
-
-        if ($from === ServiceStatus::Ready && $to === ServiceStatus::InProgress) {
-            $locked->completed_at = null;
-        }
 
         $locked->status = $to;
         $locked->lock_version = $locked->lock_version + 1;
@@ -102,7 +109,11 @@ class ServiceStateMachine
             'service_order_id' => $locked->id,
             'from_status' => $from,
             'to_status' => $to,
-            'note' => $to === ServiceStatus::Cancelled ? mb_substr((string) $locked->cancel_reason, 0, 500) : $note,
+            'note' => match (true) {
+                $to === ServiceStatus::Cancelled => $locked->cancel_reason,
+                $from === ServiceStatus::Ready && $to === ServiceStatus::InProgress => mb_substr('Geri alındı: '.trim((string) ($data['reason'] ?? '')), 0, 500),
+                default => $note,
+            },
             'employee_id' => $actor->id,
             'created_at' => $now,
         ]);
@@ -114,7 +125,8 @@ class ServiceStateMachine
 
     /**
      * Servis iptalinde stoktan düşmüş parça satırları iptal edilir ve parçalar çıkış maliyetiyle depoya iade
-     * edilir (Aşama 7). İşçilik ve dış hizmet satırları geçmiş için olduğu gibi kalır.
+     * edilir (Aşama 7). İşçilik ve dış hizmet satırları geçmiş için olduğu gibi kalır. Kapanmış servisin borcu ters
+     * kayıtla silinir; alınmış kapora müşterinin alacağı olarak durur (Aşama 8).
      *
      * @param  array<string, mixed>  $data
      */
@@ -138,19 +150,34 @@ class ServiceStateMachine
                 ->update(['status' => LineStatus::Cancelled->value, 'updated_by' => $actor->id, 'updated_at' => now()]);
         }
 
+        $this->pricing->refreshTotals($locked);
+        $this->closing->reopen($locked, $actor, 'iptal, '.$reason);
         $locked->cancelled_at = now();
         $locked->cancel_reason = mb_substr($reason, 0, 255);
     }
 
-    private function ready(ServiceOrder $locked): void
+    /** @param  array<string, mixed>  $data */
+    private function ready(ServiceOrder $locked, Employee $actor, array $data): void
     {
-        $drafts = ServiceOrderItem::query()->where('service_order_id', $locked->id)->where('status', LineStatus::Draft->value)->count();
+        $this->closing->close($locked, $actor, $data);
+        $locked->completed_at = now();
+    }
 
-        if ($drafts > 0) {
-            throw new BusinessRuleViolation("Onay bekleyen {$drafts} satır var. Müşteriye onaylatın veya satırları silin.");
+    /**
+     * Teslimden önce işleme geri alma: kapanıştaki borç geri alınır, satırlar yeniden değiştirilebilir.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function reopen(ServiceOrder $locked, Employee $actor, array $data): void
+    {
+        $reason = trim((string) ($data['reason'] ?? ''));
+
+        if ($reason === '') {
+            throw new BusinessRuleViolation('Geri alma gerekçesi yazın.', 'reason');
         }
 
-        $locked->completed_at = now();
+        $this->closing->reopen($locked, $actor, 'işleme geri alındı, '.$reason);
+        $locked->completed_at = null;
     }
 
     /** @param  array<string, mixed>  $data */
@@ -177,6 +204,8 @@ class ServiceStateMachine
             }
         }
 
+        $this->closing->settleDelivery($locked, $actor, $data);
+
         $locked->delivered_at = now();
         $locked->delivered_to_name = mb_substr($name, 0, 150);
         $locked->delivery_km = $km;
@@ -184,7 +213,7 @@ class ServiceStateMachine
 
     /**
      * Kabul, arıza tespit veya onaydan işleme geçişte taslak satırlar kesinleşir (müşteri onayı ya alındı
-     * ya da danışman bu adımı atladı). Parça bekleme, kalite kontrol veya teslime hazırdan dönüşte değişmez.
+     * ya da danışman bu adımı atladı). Parça bekleme veya kalite kontrolden dönüşte değişmez.
      */
     private function start(ServiceOrder $locked, ServiceStatus $from, Employee $actor): void
     {

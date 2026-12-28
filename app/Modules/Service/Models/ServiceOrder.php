@@ -48,11 +48,18 @@ class ServiceOrder extends TenantModel
             'cancelled_at' => 'datetime',
             'is_locked' => 'boolean',
             'lock_version' => 'integer',
+            'revision_no' => 'integer',
             'subtotal' => 'decimal:2',
             'discount_total' => 'decimal:2',
             'vat_total' => 'decimal:2',
             'grand_total' => 'decimal:2',
         ];
+    }
+
+    /** Teslim edilmiş, kapanmış ve revizyon için kilidi açılmış servis (Aşama 8). */
+    public function isUnderRevision(): bool
+    {
+        return $this->status === ServiceStatus::Delivered && $this->closed_at !== null && ! $this->is_locked;
     }
 
     public function getRouteKeyName(): string

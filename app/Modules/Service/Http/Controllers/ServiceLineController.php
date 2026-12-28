@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Core\Exceptions\BusinessRuleViolation;
 use App\Modules\Core\Models\Employee;
 use App\Modules\Core\Support\Decimal;
+use App\Modules\Core\Support\Money;
 use App\Modules\Inventory\Models\ProductStock;
 use App\Modules\Inventory\Support\ProductSearch;
 use App\Modules\Inventory\Support\WarehouseService;
@@ -13,17 +14,26 @@ use App\Modules\Service\Enums\LineType;
 use App\Modules\Service\Models\ServiceOrder;
 use App\Modules\Service\Models\ServiceOrderItem;
 use App\Modules\Service\Support\ServiceLines;
+use App\Modules\Service\Support\ServicePermissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Servis satırları: ekleme, düzenleme, silme (taslak), iptal (onaylı) ve teknisyen ataması.
+ * Servis satırları: ekleme, düzenleme, fiyat ve indirim, silme (taslak), iptal (onaylı) ve teknisyen ataması.
  */
 class ServiceLineController extends Controller
 {
     private const QUANTITY = ['required', 'regex:/^\d{1,9}([.,]\d{1,3})?$/', 'not_regex:/^0+([.,]0+)?$/'];
+
+    private const PRICE = [
+        'unit_price' => ['nullable', 'string', 'max:20'],
+        'price_includes_vat' => ['nullable', 'boolean'],
+        'vat_rate' => ['nullable', 'string', 'max:6'],
+        'discount_type' => ['nullable', 'in:rate,amount'],
+        'discount_value' => ['nullable', 'string', 'max:20'],
+    ];
 
     public function __construct(private readonly ServiceLines $lines) {}
 
@@ -41,7 +51,7 @@ class ServiceLineController extends Controller
             'description' => ['nullable', 'string', 'max:255'],
             'quantity' => self::QUANTITY,
             'technician_id' => ['nullable', 'integer', Rule::exists('tenant.employees', 'id')->whereNull('deleted_at')],
-        ], ['quantity.regex' => 'Miktar en fazla 3 ondalık basamaklı bir sayı olmalı.', 'quantity.not_regex' => 'Miktar sıfırdan büyük olmalı.'], ['description' => 'açıklama', 'quantity' => 'miktar']);
+        ] + self::PRICE, ['quantity.regex' => 'Miktar en fazla 3 ondalık basamaklı bir sayı olmalı.', 'quantity.not_regex' => 'Miktar sıfırdan büyük olmalı.'], ['description' => 'açıklama', 'quantity' => 'miktar']);
 
         $data['quantity'] = str_replace(',', '.', (string) $data['quantity']);
 
@@ -65,7 +75,7 @@ class ServiceLineController extends Controller
 
     /**
      * Parça satırı için ürün arama (stok kodu, barkod, OEM no, ad). Kullanılabilir miktar servisin şubesinin
-     * varsayılan deposundandır; maliyet bilgisi dönmez.
+     * varsayılan deposundandır; maliyet bilgisi dönmez, satış fiyatı yalnız fiyat gören personele döner.
      */
     public function products(Request $request, ServiceOrder $order): JsonResponse
     {
@@ -78,6 +88,7 @@ class ServiceLineController extends Controller
             return response()->json(['items' => []]);
         }
 
+        $seesPrices = ServicePermissions::seesPrices($employee);
         $warehouse = WarehouseService::defaultFor((int) $order->branch_id);
         $products = ProductSearch::query(mb_substr($term, 0, 100))->with('unit')->where('is_active', true)->limit(15)->get();
         $stocks = $warehouse === null ? collect() : ProductStock::query()->where('warehouse_id', $warehouse->id)->whereIn('product_id', $products->pluck('id'))->pluck('quantity', 'product_id');
@@ -93,7 +104,7 @@ class ServiceLineController extends Controller
                 'tracked' => $p->is_stock_tracked,
                 'available' => $p->is_stock_tracked ? Decimal::forDisplay((string) ($stocks[$p->id] ?? '0')) : null,
                 'short' => $p->is_stock_tracked && Decimal::cmp((string) ($stocks[$p->id] ?? '0'), '0') <= 0,
-            ])->values(),
+            ] + ($seesPrices ? ['price' => Money::format((string) $p->sale_price).($p->price_includes_vat ? '' : ' + KDV')] : []))->values(),
         ]);
     }
 
@@ -115,6 +126,34 @@ class ServiceLineController extends Controller
         }
 
         return $this->run(fn () => $this->lines->update($line, $data, $employee), 'Satır güncellendi.');
+    }
+
+    /** Birim fiyat, KDV ve satır indirimi (servis.yonet). */
+    public function price(Request $request, ServiceOrder $order, ServiceOrderItem $line): RedirectResponse
+    {
+        $employee = $this->actor($request);
+        abort_unless($order->isVisibleTo($employee), 404);
+        $data = $request->validate(self::PRICE);
+
+        return $this->run(fn () => $this->lines->price($line, $data, $employee), 'Satır fiyatı güncellendi.');
+    }
+
+    /** Genel indirim veya bütün indirimleri kaldırma (servis.yonet + servis.indirim). */
+    public function discount(Request $request, ServiceOrder $order): RedirectResponse
+    {
+        $employee = $this->actor($request);
+        abort_unless($order->isVisibleTo($employee), 404);
+
+        if ($request->boolean('clear')) {
+            return $this->run(fn () => $this->lines->generalDiscount($order, null, null, $employee), 'İndirimler kaldırıldı.');
+        }
+
+        $data = $request->validate([
+            'general_discount_type' => ['required', 'in:rate,amount'],
+            'general_discount' => ['required', 'string', 'max:20'],
+        ], [], ['general_discount' => 'indirim']);
+
+        return $this->run(fn () => $this->lines->generalDiscount($order, $data['general_discount_type'], $data['general_discount'], $employee), 'Genel indirim satırlara dağıtıldı.');
     }
 
     public function assign(Request $request, ServiceOrder $order, ServiceOrderItem $line): RedirectResponse

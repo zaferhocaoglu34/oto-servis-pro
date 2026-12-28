@@ -3,6 +3,10 @@
 namespace App\Modules\Service\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Accounting\Models\CashAccount;
+use App\Modules\Accounting\Models\CurrentAccount;
+use App\Modules\Accounting\Models\Payment;
+use App\Modules\Accounting\Support\PaymentService;
 use App\Modules\Appointment\Enums\AppointmentStatus;
 use App\Modules\Appointment\Models\Appointment;
 use App\Modules\Core\Enums\DocumentCategory;
@@ -26,6 +30,8 @@ use App\Modules\Service\Models\ServiceInspection;
 use App\Modules\Service\Models\ServiceOrder;
 use App\Modules\Service\Support\ServiceIntake;
 use App\Modules\Service\Support\ServicePermissions;
+use App\Modules\Service\Support\ServicePricing;
+use App\Modules\Service\Support\ServiceRevisions;
 use App\Modules\Service\Support\ServiceSearch;
 use App\Modules\Service\Support\ServiceStateMachine;
 use App\Modules\Tenancy\TenantContext;
@@ -54,6 +60,8 @@ class ServiceOrderController extends Controller
         private readonly ServiceSearch $search,
         private readonly TenantDocuments $documents,
         private readonly TenantSettings $settings,
+        private readonly ServiceRevisions $revisions,
+        private readonly ServicePricing $pricing,
     ) {}
 
     public function index(Request $request): View
@@ -187,6 +195,8 @@ class ServiceOrderController extends Controller
             'documents' => fn ($q) => $q->where('category', '!=', DocumentCategory::Signature->value),
         ]);
 
+        $seesPrices = ServicePermissions::seesPrices($employee);
+        $collects = $seesPrices && RequirePermission::allows($employee, ['cari.tahsilat']);
         $signature = $order->inspection?->signature_document_id !== null ? $order->inspection->signature : null;
 
         return view('panel.services.show', [
@@ -204,6 +214,17 @@ class ServiceOrderController extends Controller
             'damageTypes' => ServiceIntake::DAMAGE_TYPES,
             'lineTypes' => LineType::cases(),
             'channels' => ApprovalChannel::cases(),
+            'seesPrices' => $seesPrices,
+            'mayDiscount' => ServicePermissions::manages($employee) && RequirePermission::allows($employee, ['servis.indirim']),
+            'closes' => ServicePermissions::closes($employee),
+            'revises' => ServicePermissions::revises($employee),
+            'discountLimit' => $this->settings->get(TenantSettings::DISCOUNT_LIMIT, TenantSettings::DISCOUNT_LIMIT_DEFAULT),
+            'draftTotal' => $seesPrices ? $this->pricing->draftTotal($order) : null,
+            'paid' => $seesPrices ? PaymentService::paidFor($order->id) : null,
+            'payments' => $seesPrices ? Payment::query()->where('service_order_id', $order->id)->orderBy('id')->get() : collect(),
+            'account' => CurrentAccount::query()->where('customer_id', $order->customer_id)->first(),
+            'collects' => $collects,
+            'cashAccounts' => $collects ? CashAccount::query()->where('is_active', true)->visibleTo($employee)->inMenuOrder()->get() : collect(),
         ]);
     }
 
@@ -252,6 +273,11 @@ class ServiceOrderController extends Controller
             'lock_version' => ['required', 'integer'],
             'note' => ['nullable', 'string', 'max:500'],
             'reason' => ['nullable', 'required_if:to,cancelled', 'string', 'max:255'],
+            'confirm_zero_price' => ['nullable', 'boolean'],
+            'expected_total' => ['nullable', 'decimal:0,2'],
+            'collection_amount' => ['nullable', 'string', 'max:20'],
+            'collection_cash_account_id' => ['nullable', 'required_with:collection_amount', 'integer'],
+            'collection_key' => ['nullable', 'required_with:collection_amount', 'uuid'],
             'delivered_to_name' => ['nullable', 'required_if:to,delivered', 'string', 'max:150'],
             'delivery_km' => ['nullable', 'required_if:to,delivered', 'integer', 'min:0', 'max:3000000'],
             'confirm_km_rollback' => ['nullable', 'boolean'],
@@ -259,6 +285,7 @@ class ServiceOrderController extends Controller
             'reason.required_if' => 'İptal nedenini yazın.',
             'delivered_to_name.required_if' => 'Aracı teslim alan kişinin adını yazın.',
             'delivery_km.required_if' => 'Teslim kilometresini yazın.',
+            'collection_cash_account_id.required_with' => 'Tahsilatın yazılacağı hesabı seçin.',
         ], ['delivery_km' => 'teslim kilometresi', 'delivered_to_name' => 'teslim alan kişi']);
 
         $to = ServiceStatus::from($data['to']);
@@ -269,7 +296,70 @@ class ServiceOrderController extends Controller
             return back()->withInput()->withErrors([$e->field === 'form' ? 'service' : $e->field => $e->getMessage()])->with('transition_to', $to->value);
         }
 
-        return redirect()->route('panel.services.show', $order)->with('status', "Servis durumu: {$to->label()}.");
+        return redirect()->route('panel.services.show', $order)->with('status', "Servis durumu: {$to->label()}.")->with('warning', $this->cashWarning($data['collection_key'] ?? null));
+    }
+
+    /** Fiyatlandırma öncesinden "Teslime hazır" bekleyen servisi kapatır (Aşama 8). */
+    public function close(Request $request, ServiceOrder $order): RedirectResponse
+    {
+        $data = $this->closingInput($request);
+
+        return $this->runRevision($request, $order, fn (Employee $e) => $this->revisions->closeWaiting($order, $data, $e, (int) $data['lock_version']), 'Servis kapatıldı; tutar müşterinin carisine yazıldı.');
+    }
+
+    public function startRevision(Request $request, ServiceOrder $order): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255'], 'lock_version' => ['required', 'integer']], [], ['reason' => 'revizyon gerekçesi']);
+
+        return $this->runRevision($request, $order, fn (Employee $e) => $this->revisions->start($order, $data['reason'], $e, (int) $data['lock_version']), 'Revizyon başladı. Değişiklikleri yapıp revizyonu tamamlayın.');
+    }
+
+    public function completeRevision(Request $request, ServiceOrder $order): RedirectResponse
+    {
+        $data = $this->closingInput($request);
+
+        return $this->runRevision($request, $order, fn (Employee $e) => $this->revisions->complete($order, $data, $e, (int) $data['lock_version']), 'Revizyon tamamlandı.');
+    }
+
+    /** Fiyatlı servis dökümü (yazdırılabilir, mali belge değildir). */
+    public function statement(Request $request, ServiceOrder $order): View
+    {
+        $this->assertVisible($order, $this->actor($request));
+        $order->load(['vehicle.brand', 'vehicle.vehicleModel', 'customer', 'branch', 'items' => fn ($q) => $q->where('status', '!=', LineStatus::Cancelled->value), 'items.product.unit']);
+
+        return view('panel.services.statement', ['order' => $order, 'paid' => PaymentService::paidFor($order->id)]);
+    }
+
+    /** @return array<string, mixed> */
+    private function closingInput(Request $request): array
+    {
+        return $request->validate([
+            'lock_version' => ['required', 'integer'],
+            'confirm_zero_price' => ['nullable', 'boolean'],
+            'expected_total' => ['nullable', 'decimal:0,2'],
+        ]);
+    }
+
+    /** @param  callable(Employee): void  $action */
+    private function runRevision(Request $request, ServiceOrder $order, callable $action, string $message): RedirectResponse
+    {
+        $employee = $this->actor($request);
+        $this->assertVisible($order, $employee);
+
+        try {
+            $action($employee);
+        } catch (BusinessRuleViolation $e) {
+            return back()->withInput()->withErrors([$e->field === 'form' ? 'service' : $e->field => $e->getMessage()]);
+        }
+
+        return redirect()->route('panel.services.show', $order)->with('status', $message);
+    }
+
+    private function cashWarning(?string $key): ?string
+    {
+        $payment = $key === null ? null : Payment::query()->where('idempotency_key', $key)->first();
+
+        return $payment === null ? null : app(PaymentService::class)->cashWarning($payment);
     }
 
     public function diagnosis(Request $request, ServiceOrder $order): RedirectResponse
