@@ -9,8 +9,10 @@ use App\Modules\Customer\Support\CustomerService;
 use App\Modules\Platform\Models\Tenant;
 use App\Modules\Service\Enums\ServiceStatus;
 use App\Modules\Service\Models\ServiceOrder;
+use App\Modules\Service\Models\ServiceTrackingLink;
 use App\Modules\Service\Support\ServiceIntake;
 use App\Modules\Service\Support\ServiceStateMachine;
+use App\Modules\Service\Support\ServiceTracking;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vehicle\Support\VehicleService;
 use Database\Seeders\Tenant\TenantBaselineSeeder;
@@ -22,7 +24,8 @@ use Tests\TestCase;
 
 /**
  * Paralel süreçlerle: aynı anda açılan servislerin takip numaraları boşluksuz ve tekildir;
- * aynı sürümden yapılan eşzamanlı durum geçişlerinden yalnız biri kazanır.
+ * aynı sürümden yapılan eşzamanlı durum geçişlerinden yalnız biri kazanır;
+ * aynı servise eşzamanlı oluşturulan takip bağlantısı tek kalır.
  */
 class ServiceConcurrencyTest extends TestCase
 {
@@ -76,6 +79,29 @@ class ServiceConcurrencyTest extends TestCase
         ]);
         $this->assertSame($order->lock_version + 1, $fresh->lock_version);
         $this->assertSame(2, $history);
+    }
+
+    public function test_parallel_link_creation_leaves_a_single_link_with_one_code(): void
+    {
+        [$tenant, $vehicleIds] = $this->prepare(1);
+        $order = app(TenantContext::class)->run($tenant, function () use ($vehicleIds): ServiceOrder {
+            $order = app(ServiceIntake::class)->open(['vehicle_id' => $vehicleIds[0], 'complaint' => 'Eski servis'], Branch::query()->firstOrFail(), Employee::query()->firstOrFail());
+            ServiceTrackingLink::query()->delete();
+
+            return $order;
+        });
+
+        $code = sprintf(
+            '$t = %s::query()->findOrFail(%d); app(%s::class)->run($t, function () { '
+            .'$o = %s::query()->findOrFail(%d); $actor = %s::query()->firstOrFail(); usleep(random_int(0, 50000)); echo "HASH:", app(%s::class)->ensure($o, $actor)->token_hash, PHP_EOL; });',
+            Tenant::class, $tenant->id, TenantContext::class, ServiceOrder::class, $order->id, Employee::class, ServiceTracking::class,
+        );
+        preg_match_all('/^HASH:(\w{64})$/m', implode("\n", $this->runParallel(array_fill(0, 4, $code))), $matches);
+
+        $this->assertCount(4, $matches[1]);
+        $stored = app(TenantContext::class)->run($tenant, fn () => ServiceTrackingLink::query()->pluck('token_hash')->all());
+        $this->assertSame($stored, array_values(array_unique($matches[1])));
+        $this->assertCount(1, $stored);
     }
 
     /** @return array{Tenant, list<int>} */

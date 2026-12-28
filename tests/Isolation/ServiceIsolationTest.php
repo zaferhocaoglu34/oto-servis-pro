@@ -8,6 +8,7 @@ use App\Modules\Core\Support\TenantDocuments;
 use App\Modules\Platform\Models\Tenant;
 use App\Modules\Service\Models\ServiceOrder;
 use App\Modules\Service\Models\ServiceOrderItem;
+use App\Modules\Service\Models\ServiceTrackingLink;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vehicle\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -113,6 +114,28 @@ class ServiceIsolationTest extends TestCase
         $this->assertSame('A işletmesinin gizli şikayeti', $this->inTenant($this->a, fn () => ServiceOrder::query()->sole()->complaint));
         $this->assertSame(1, $this->inTenant($this->a, fn () => ServiceOrderItem::query()->count()));
         $this->assertSame(1, $this->inTenant($this->a, fn () => Document::query()->count()));
+    }
+
+    public function test_tracking_link_of_tenant_a_never_opens_on_tenant_b(): void
+    {
+        $tokens = [];
+        foreach ([$this->a, $this->b] as $tenant) {
+            $this->panelLogin($tenant, $this->ownerOf($tenant)->email, self::OWNER_PASSWORD);
+            $vehicle = $this->vehicle($tenant, '34 IZT 01');
+            $this->post($this->panelUrl($tenant, 'servisler'), ['vehicle_mode' => 'existing', 'vehicle_id' => $vehicle->id, 'complaint' => 'Bakım', 'priority' => 'normal'])->assertSessionHasNoErrors();
+            $tokens[$tenant->id] = $this->inTenant($tenant, fn () => ServiceTrackingLink::query()->sole()->token);
+            $this->post($this->panelUrl($tenant, 'cikis'));
+        }
+
+        $this->get($this->panelUrl($this->a, 'takip/'.$tokens[$this->a->id]))->assertOk()->assertSee($this->a->display_name);
+        $unknown = $this->get($this->panelUrl($this->b, 'takip/'.str_repeat('X', 40)))->assertNotFound()->getContent();
+
+        foreach (['', '/fis'] as $suffix) {
+            $foreign = $this->get($this->panelUrl($this->b, 'takip/'.$tokens[$this->a->id].$suffix))->assertNotFound();
+            $this->assertSame($unknown, $foreign->getContent(), 'Başka işletmenin kodu, var olmayan koddan ayırt edilememeli.');
+        }
+        $this->get($this->panelUrl($this->b, 'takip/'.$tokens[$this->b->id]))->assertOk()->assertSee($this->b->display_name);
+        $this->assertFalse(app(TenantContext::class)->check());
     }
 
     private function vehicle(Tenant $tenant, string $plate): Vehicle

@@ -26,6 +26,12 @@ class TenantSettings
 
     public const DISCOUNT_LIMIT_DEFAULT = '10';
 
+    /** Müşteri takip sayfası açık mı (Aşama 9, varsayılan açık). */
+    public const TRACKING_ENABLED = 'takip.acik';
+
+    /** Takip sayfasında tutarlar ve servis fişi görünür mü (Aşama 9, varsayılan açık). */
+    public const TRACKING_SHOWS_AMOUNTS = 'takip.tutar_goster';
+
     /** Son gece mutabakatının sonucu (Aşama 8). */
     public const RECONCILIATION = 'mutabakat.son_sonuc';
 

@@ -48,6 +48,7 @@
         </div>
         <div class="d-flex gap-2">
             @if ($seesPrices)<a href="{{ route('panel.services.statement', $order) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">Servis dökümü</a>@endif
+            @if ($seesPrices && \App\Modules\Service\Support\ServiceReceipt::isAvailable($order))<a href="{{ route('panel.services.receipt', $order) }}" class="btn btn-sm btn-outline-secondary">Servis fişi (PDF)</a>@endif
             <a href="{{ route('panel.services.print', $order) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">İş emri yazdır</a>
             @if ($manages && $open)
                 <a href="{{ route('panel.services.edit', $order) }}" class="btn btn-sm btn-outline-primary">Düzenle</a>
@@ -512,6 +513,9 @@
                         @endif
                     </div>
                 </div>
+            @endif
+            @if ($tracking)
+                @include('panel.services._tracking')
             @endif
             <div class="card mb-3">
                 <div class="card-header">Ön kontrol</div>

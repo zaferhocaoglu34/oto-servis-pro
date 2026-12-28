@@ -30,6 +30,8 @@ use App\Modules\Service\Http\Controllers\ServiceApprovalController;
 use App\Modules\Service\Http\Controllers\ServiceDocumentController;
 use App\Modules\Service\Http\Controllers\ServiceLineController;
 use App\Modules\Service\Http\Controllers\ServiceOrderController;
+use App\Modules\Service\Http\Controllers\ServiceTrackingController;
+use App\Modules\Service\Http\Controllers\TrackingController;
 use App\Modules\Vehicle\Http\Controllers\VehicleBrandController;
 use App\Modules\Vehicle\Http\Controllers\VehicleController;
 use Illuminate\Support\Facades\Route;
@@ -67,6 +69,12 @@ Route::domain('{subdomain}.'.config('platform.domain'))
         Route::post('/davet/{token}', [InvitationController::class, 'accept'])
             ->middleware('throttle:10,1')
             ->name('invitation.accept');
+
+        // Müşteri takip sayfası (Aşama 9): giriş, oturum ve çerez yok; güvenlik tahmin edilemez kod ve hız sınırıyla.
+        Route::withoutMiddleware('web')->name('tracking.')->group(function (): void {
+            Route::get('/takip/{token}', [TrackingController::class, 'show'])->middleware('throttle:takip')->name('show');
+            Route::get('/takip/{token}/fis', [TrackingController::class, 'receipt'])->middleware('throttle:takip-fis')->name('receipt');
+        });
 
         Route::name('panel.')->group(function (): void {
             Route::get('/giris', [LoginController::class, 'show'])->name('login');
@@ -146,6 +154,12 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                     Route::post('/servisler/{order}/satirlar/{line}/ata', [ServiceLineController::class, 'assign'])->scopeBindings()->name('services.lines.assign');
                     Route::post('/servisler/{order}/satirlar/{line}/iptal', [ServiceLineController::class, 'cancel'])->scopeBindings()->name('services.lines.cancel');
 
+                    // Müşteri takibi (Aşama 9)
+                    Route::post('/servisler/{order}/takip', [ServiceTrackingController::class, 'store'])->name('services.tracking.store');
+                    Route::post('/servisler/{order}/takip/yenile', [ServiceTrackingController::class, 'renew'])->name('services.tracking.renew');
+                    Route::delete('/servisler/{order}/takip', [ServiceTrackingController::class, 'destroy'])->name('services.tracking.destroy');
+                    Route::get('/servisler/{order}/takip/kart', [ServiceTrackingController::class, 'card'])->name('services.tracking.card');
+
                     Route::get('/tanimlar/iscilik', [LaborController::class, 'index'])->name('labor.index');
                     Route::post('/tanimlar/iscilik', [LaborController::class, 'store'])->name('labor.store');
                     Route::post('/tanimlar/iscilik/kategoriler', [LaborController::class, 'storeCategory'])->name('labor.categories.store');
@@ -153,6 +167,7 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                     Route::post('/tanimlar/iscilik/{definition}/durum', [LaborController::class, 'toggle'])->name('labor.toggle');
                 });
                 Route::get('/servisler/{order}/dokum', [ServiceOrderController::class, 'statement'])->middleware('izin:servis.goruntule')->name('services.statement');
+                Route::get('/servisler/{order}/fis', [ServiceTrackingController::class, 'receipt'])->middleware('izin:servis.goruntule')->name('services.receipt');
                 Route::middleware('izin:servis.goruntule|servis.atanan')->group(function (): void {
                     Route::get('/servisler/{order}', [ServiceOrderController::class, 'show'])->name('services.show');
                     Route::get('/servisler/{order}/yazdir', [ServiceOrderController::class, 'print'])->name('services.print');

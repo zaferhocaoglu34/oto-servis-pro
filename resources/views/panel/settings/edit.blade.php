@@ -32,6 +32,22 @@
             @error('servis_indirim_siniri')<div class="invalid-feedback">{{ $message }}</div>@enderror
             <div class="form-text">Satır indirimi, genel indirim ve kart fiyatının altındaki birim fiyat birlikte sayılır. Ayarları değiştirme yetkisi olanlar bu sınıra bağlı değildir.</div>
         </div>
+        <div class="card-header border-top">Müşteri takip sayfası</div>
+        <div class="card-body">
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" name="takip_acik" value="1" id="trackingEnabled" @checked($trackingEnabled)>
+                <label class="form-check-label" for="trackingEnabled">Müşteriler aracının durumunu takip bağlantısından görebilir</label>
+                <div class="form-text">Kapalıyken bağlantı yalnız şube iletişim bilgisini gösterir.</div>
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" name="takip_tutar_goster" value="1" id="trackingShowsAmounts" @checked($trackingShowsAmounts)>
+                <label class="form-check-label" for="trackingShowsAmounts">Takip sayfasında tutarlar görünür</label>
+                <div class="form-text">Kapalıyken müşteri tutar görmez ve servis fişini takip sayfasından indiremez.</div>
+            </div>
+            @if ($branchesWithoutPhone->isNotEmpty())
+                <div class="alert alert-warning small mt-3 mb-0">Telefonu girilmemiş şube: {{ $branchesWithoutPhone->implode(', ') }}. Bu şubelerin takip sayfasında "Servisi ara" düğmesi çıkmaz.</div>
+            @endif
+        </div>
         <div class="card-header border-top">Stok</div>
         <div class="card-body">
             <div class="form-check form-switch">

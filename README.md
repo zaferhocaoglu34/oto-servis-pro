@@ -39,12 +39,13 @@ app/Modules/
     Http/              Araç ve marka/model ekranları
   Service/             Servis kabul ve takip (Aşama 6): servis kaydı, durum makinesi, satırlar, müşteri onayı, işçilik tanımları
     Enums/             ServiceStatus (geçiş tablosu), LineType, LineStatus, ApprovalStatus, ApprovalChannel, ServicePriority
-    Models/            ServiceOrder, ServiceOrderItem, ServiceOrderStatusHistory, ServiceInspection, ServiceApproval, LaborCategory, LaborDefinition
+    Models/            ServiceOrder, ServiceOrderItem, ServiceOrderStatusHistory, ServiceInspection, ServiceApproval, ServiceTrackingLink, LaborCategory, LaborDefinition
     Support/           ServiceIntake (kabul), ServiceStateMachine (geçişler), ServiceLines, ServiceApprovals, ServiceSearch,
                        ServicePermissions, ServiceHistory, LaborCatalog, LinePricing ve ServicePricing (fiyat, KDV, indirim),
-                       ServiceClosing (kapanış, borçla teslim), ServiceRevisions (teslim sonrası revizyon)
-    Events/            ServiceStatusChanged (commit sonrası; WhatsApp bildirimi Aşama 10'da bağlanacak)
-    Http/Controllers/  Servis, satır, onay, dosya ve işçilik ekranları
+                       ServiceClosing (kapanış, borçla teslim), ServiceRevisions (teslim sonrası revizyon),
+                       ServiceTracking (müşteri bağlantısı), TrackingPage (müşterinin görebileceği alanlar), ServiceReceipt (PDF)
+    Events/            ServiceStatusChanged (commit sonrası; WhatsApp bildirimi Aşama 12'de bağlanacak)
+    Http/Controllers/  Servis, satır, onay, dosya, işçilik ve müşteri takip ekranları
   Appointment/         Randevular (Aşama 6): gün/hafta takvimi, servise dönüştürme
   Inventory/           Parça ve stok (Aşama 7): ürün kartı, depolar, tedarikçi, alış faturası, transfer, sayım
     Enums/             MovementType (hareket türleri), PurchaseStatus, StockCountStatus
@@ -71,7 +72,7 @@ app/Modules/
     Mail/              Hazır/davet, doğrulama kodu ve kurulum hatası e-postaları
     Console/           platform:add-database-server, platform:expire-registrations
 database/migrations/        Master migration'ları
-database/migrations/tenant/ İşletme veritabanı migration'ları (46 tablo)
+database/migrations/tenant/ İşletme veritabanı migration'ları (47 tablo)
 database/seeders/Tenant/    Yeni işletmenin başlangıç verileri (roller, izinler, ayarlar, birimler, şube, depo, kasa, markalar)
 routes/admin.php       Süper admin rotaları (admin alt alan adı)
 routes/web.php         Ana alan adı (self-service kayıt) ve işletme alt alan adı (davet, panel) rotaları
@@ -228,3 +229,14 @@ php artisan tenant:backfill-suppliers --all   # tedarikçi carilerini açar, kes
 ```
 
 Fiyatlandırmadan önce "Teslime hazır" yapılmış servisler teslimden önce fiyatlandırılıp **Servisi kapat** ile kapatılmalıdır; teslim edilmiş eski servislere borç yazılmaz.
+
+## Müşteri takip sayfası ve servis fişi (Aşama 9)
+
+- **Bağlantı:** her servis kabulünde `firma.alanadi/takip/{40 karakterlik kod}` oluşur. Kod şifreli saklanır, arama SHA-256 özetiyle yapılır; işlem günlüğüne ve web sunucusu günlüğüne yazılmaz. Servis açıkken geçerlidir, teslim veya iptalden 30 gün sonra kapanır. Danışman yenileyebilir veya kapatabilir; kapatılan kod bir daha açılmaz.
+- **Görünen bilgiler:** yalnız `TrackingPage` dizisindekiler. Yeni bir alan müşteriye ancak oraya eklenirse görünür. Müşteri adı, telefon, şasi no, şikayet, tespit, iç not, teknisyen ve iptal gerekçesi gösterilmez.
+- **Güvenlik:** oturum, çerez ve betik yoktur. Yanlış, kapatılmış, süresi dolmuş ve başka işletmeye ait kod aynı yanıtı alır. Sınırlar: IP başına dakikada 60 açılış ve 10 geçersiz kod, bağlantı başına dakikada 5 PDF.
+- **Servis fişi (PDF):** kapanmış ve revizyonda olmayan servis için istendiği anda üretilir, saklanmaz. Takip sayfasından inen fişte müşteri adı ve numarası yoktur.
+- **Ayarlar:** `takip.acik` ve `takip.tutar_goster`, ikisi de varsayılan açık. İşletme askıda veya iptalse sayfa yalnız şube iletişim bilgisini gösterir.
+- **Sunucu:** `/takip/` için günlük kapalı olmalıdır (örnek: `docker/nginx/default.conf`). Önünde başka bir vekil sunucu veya CDN varsa orada da aynı ayar yapılmalıdır. `storage/fonts` yazılabilir olmalıdır.
+
+Bu sürüme geçerken `composer install` ve `php artisan tenant:migrate --all` çalıştırılır. Önceden açılmış servislerde bağlantı, servis ekranındaki **Bağlantı oluştur** düğmesiyle açılır.

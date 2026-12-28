@@ -34,6 +34,8 @@ use App\Modules\Service\Support\ServicePricing;
 use App\Modules\Service\Support\ServiceRevisions;
 use App\Modules\Service\Support\ServiceSearch;
 use App\Modules\Service\Support\ServiceStateMachine;
+use App\Modules\Service\Support\ServiceTracking;
+use App\Modules\Service\Support\TrackingPage;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Vehicle\Enums\FuelType;
 use App\Modules\Vehicle\Http\VehicleInput;
@@ -43,6 +45,7 @@ use App\Modules\Vehicle\Support\PlateNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -62,6 +65,8 @@ class ServiceOrderController extends Controller
         private readonly TenantSettings $settings,
         private readonly ServiceRevisions $revisions,
         private readonly ServicePricing $pricing,
+        private readonly ServiceTracking $tracking,
+        private readonly TrackingPage $trackingPage,
     ) {}
 
     public function index(Request $request): View
@@ -190,7 +195,7 @@ class ServiceOrderController extends Controller
         $this->assertVisible($order, $employee);
 
         $order->load([
-            'vehicle.brand', 'vehicle.vehicleModel', 'customer', 'branch', 'advisor', 'appointment',
+            'vehicle.brand', 'vehicle.vehicleModel', 'customer', 'branch', 'advisor', 'appointment', 'trackingLink',
             'items.technician', 'items.laborDefinition', 'items.product', 'items.warehouse', 'history.employee', 'inspection', 'approvals.recorder',
             'documents' => fn ($q) => $q->where('category', '!=', DocumentCategory::Signature->value),
         ]);
@@ -201,6 +206,7 @@ class ServiceOrderController extends Controller
 
         return view('panel.services.show', [
             'order' => $order,
+            'tracking' => ServicePermissions::manages($employee) ? $this->trackingPanel($order) : null,
             'manages' => ServicePermissions::manages($employee),
             'works' => ServicePermissions::works($employee),
             'transitions' => ServicePermissions::availableTransitions($employee, $order),
@@ -330,6 +336,36 @@ class ServiceOrderController extends Controller
         return view('panel.services.statement', ['order' => $order, 'paid' => PaymentService::paidFor($order->id)]);
     }
 
+    /**
+     * Servis ekranındaki "Müşteri takibi" kutusu. WhatsApp bağlantısı mesaj göndermez; danışmanın kendi
+     * WhatsApp'ını hazır metinle açar ve yalnız bildirim izni olan müşteride verilir.
+     *
+     * @return array{state: string, url: string|null, whatsapp: string|null, expires_at: Carbon|null, page_open: bool}
+     */
+    private function trackingPanel(ServiceOrder $order): array
+    {
+        $link = $order->trackingLink;
+        $state = match (true) {
+            ServiceTracking::isExpired($order) => 'expired',
+            $link === null => 'missing',
+            $link->revoked_at !== null => 'revoked',
+            default => 'open',
+        };
+        $url = $link !== null && $state === 'open' ? $this->tracking->url($link) : null;
+        $customer = $order->customer;
+        $phone = $customer !== null && $customer->notification_consent ? preg_replace('/\D+/', '', (string) $customer->phone) : '';
+
+        return [
+            'state' => $state,
+            'url' => $url,
+            'whatsapp' => $url === null || $phone === '' ? null : 'https://wa.me/'.$phone.'?text='.rawurlencode(
+                "Merhaba, {$order->vehicle?->plateForDisplay()} plakalı aracınızın servis takip numarası {$order->tracking_no}. Durumu buradan izleyebilirsiniz: {$url}"
+            ),
+            'expires_at' => ServiceTracking::expiresAt($order),
+            'page_open' => $this->trackingPage->isOpen(),
+        ];
+    }
+
     /** @return array<string, mixed> */
     private function closingInput(Request $request): array
     {
@@ -377,7 +413,7 @@ class ServiceOrderController extends Controller
         return back()->with('status', 'Arıza tespiti kaydedildi.');
     }
 
-    /** Sade iş emri çıktısı (servis fişi PDF'i Aşama 9'da). */
+    /** Sade iş emri çıktısı. Atölyeye gittiği için tutar ve takip bağlantısı içermez. */
     public function print(Request $request, ServiceOrder $order): View
     {
         $this->assertVisible($order, $this->actor($request));
