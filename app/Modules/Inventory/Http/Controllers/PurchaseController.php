@@ -25,6 +25,9 @@ class PurchaseController extends Controller
 {
     use RunsStockActions;
 
+    /** Fatura tarihi işletmenin yerel gününe göre denetlenir; uygulama saati UTC'dir. */
+    private const TIMEZONE = 'Europe/Istanbul';
+
     public function __construct(private readonly PurchaseService $purchases) {}
 
     public function index(Request $request): View
@@ -45,7 +48,7 @@ class PurchaseController extends Controller
 
     public function create(): View
     {
-        return view('panel.stock.purchases.form', $this->options() + ['invoice' => new PurchaseInvoice(['invoice_date' => now()->toDateString()]), 'items' => []]);
+        return view('panel.stock.purchases.form', $this->options() + ['invoice' => new PurchaseInvoice(['invoice_date' => now(self::TIMEZONE)->toDateString()]), 'items' => []]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -115,7 +118,7 @@ class PurchaseController extends Controller
             'supplier_id' => ['required', 'integer', Rule::exists('tenant.suppliers', 'id')->whereNull('deleted_at')],
             'warehouse_id' => ['required', 'integer', Rule::exists('tenant.warehouses', 'id')],
             'invoice_no' => ['required', 'string', 'max:50'],
-            'invoice_date' => ['required', 'date', 'before_or_equal:today'],
+            'invoice_date' => ['required', 'date', 'before_or_equal:'.now(self::TIMEZONE)->toDateString()],
             'due_date' => ['nullable', 'date', 'after_or_equal:invoice_date'],
             'note' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1', 'max:200'],

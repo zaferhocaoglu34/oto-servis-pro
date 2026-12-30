@@ -18,6 +18,7 @@ use App\Modules\Inventory\Models\Warehouse;
 use App\Modules\Platform\Models\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\InteractsWithPanel;
 use Tests\Support\InteractsWithProvisioning;
@@ -194,6 +195,24 @@ class StockFlowTest extends TestCase
 
         $this->expectException(QueryException::class);
         $this->inTenant($this->tenant, fn () => DB::connection('tenant')->table('stock_movements')->update(['quantity' => 100]));
+    }
+
+    public function test_invoice_date_follows_istanbul_day_after_midnight(): void
+    {
+        // İstanbul 30.12.2026 00:30, UTC hâlâ 29.12.2026.
+        $this->travelTo(Carbon::parse('2026-12-29 21:30:00', 'UTC'));
+        $this->panelLogin($this->tenant, $this->ownerOf($this->tenant)->email, self::OWNER_PASSWORD);
+        $product = $this->createProduct('BF-GECE');
+        $items = [['product_id' => $product->id, 'quantity' => '1', 'unit_price' => '100', 'vat_rate' => '20']];
+
+        $this->get($this->panelUrl($this->tenant, 'stok/alislar/yeni'))->assertOk()
+            ->assertSee('name="invoice_date" value="2026-12-30"', false);
+
+        $invoice = $this->createPurchase($items, 'GECE-1');
+        $this->assertSame('2026-12-30', $invoice->invoice_date->toDateString());
+
+        $this->post($this->panelUrl($this->tenant, 'stok/alislar'), ['invoice_date' => '2026-12-31'] + $this->purchasePayload($items, 'GECE-2'))
+            ->assertSessionHasErrors('invoice_date');
     }
 
     public function test_untracked_product_writes_no_movements(): void
