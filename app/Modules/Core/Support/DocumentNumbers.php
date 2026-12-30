@@ -10,6 +10,9 @@ class DocumentNumbers
 {
     public const SETTING = 'numara.bicimleri';
 
+    /** Yıl işletmenin yerel saatine göre değişir; uygulama saati UTC'dir. */
+    private const TIMEZONE = 'Europe/Istanbul';
+
     /** @var array<string, array{prefix: string, pad: int, yearly: bool}> */
     private const DEFAULTS = [
         'customer' => ['prefix' => 'M-', 'pad' => 6, 'yearly' => false],
@@ -41,7 +44,7 @@ class DocumentNumbers
     public function next(string $key): string
     {
         $format = $this->format($key);
-        $year = now()->format('Y');
+        $year = (string) $this->year();
         $period = $this->period($format);
         $prefix = str_replace('{yil}', $year, (string) ($format['prefix'] ?? ''));
 
@@ -58,7 +61,7 @@ class DocumentNumbers
     {
         $format = $this->format($key);
         $pad = (int) ($format['pad'] ?? 6);
-        $years = ($format['yearly'] ?? false) ? [(int) now()->format('Y'), (int) now()->format('Y') - 1] : [(int) now()->format('Y')];
+        $years = ($format['yearly'] ?? false) ? [$this->year(), $this->year() - 1] : [$this->year()];
 
         return array_values(array_unique(array_map(
             fn (int $year) => str_replace('{yil}', (string) $year, (string) ($format['prefix'] ?? '')).str_pad((string) $number, $pad, '0', STR_PAD_LEFT),
@@ -77,6 +80,11 @@ class DocumentNumbers
     /** @param  array{prefix?: mixed, pad?: mixed, yearly?: mixed}  $format */
     private function period(array $format): string
     {
-        return ($format['yearly'] ?? false) ? now()->format('Y') : '';
+        return ($format['yearly'] ?? false) ? (string) $this->year() : '';
+    }
+
+    private function year(): int
+    {
+        return now(self::TIMEZONE)->year;
     }
 }
