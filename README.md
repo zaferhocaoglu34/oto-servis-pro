@@ -64,6 +64,10 @@ app/Modules/
   Panel/               İşletme paneli (Aşama 4): giriş, parola sıfırlama, 2FA, profil, menü, şube seçimi
     Http/Middleware/   AuthenticatePanelUser (panel.auth), RequirePermission (izin:...)
     Support/           PanelAccess (kim girebilir), PanelSession, PanelLoginState (kilit, 2FA bekleme), PanelMenu
+  Reporting/           Raporlar ve genel bakış (Aşama 10): yalnız okur, tablo eklemez
+    Reports/           Yedi rapor; her biri ReportResult döner
+    Support/           Dönem, süzgeç, ciro hesabı, borç yaşı, genel bakış rakamları
+    Export/            Excel (openspout) ve PDF (dompdf)
   Provisioning/        İşletme kurulum otomasyonu (Aşama 3)
     TenantProvisioner.php  9 adımlı kurulum hattı (start / run / resume / markFailed)
     Jobs/              ProvisionTenantJob (yeniden denemeli kuyruk işi)
@@ -240,3 +244,24 @@ Fiyatlandırmadan önce "Teslime hazır" yapılmış servisler teslimden önce f
 - **Sunucu:** `/takip/` için günlük kapalı olmalıdır (örnek: `docker/nginx/default.conf`). Önünde başka bir vekil sunucu veya CDN varsa orada da aynı ayar yapılmalıdır. `storage/fonts` yazılabilir olmalıdır.
 
 Bu sürüme geçerken `composer install` ve `php artisan tenant:migrate --all` çalıştırılır. Önceden açılmış servislerde bağlantı, servis ekranındaki **Bağlantı oluştur** düğmesiyle açılır.
+
+## Raporlar ve genel bakış (Aşama 10)
+
+| Rapor | Gereken izinler (hepsi) |
+|---|---|
+| Servis | `rapor.servis` |
+| Ciro ve kâr | `rapor.finans`; maliyet ve kâr için ayrıca `maliyet.goruntule` |
+| Teknisyen | `rapor.servis`, `personel.yonet` |
+| Tahsilat ve kasa | `rapor.finans` |
+| Müşteri alacakları | `rapor.finans`; telefon için ayrıca `musteri.goruntule` |
+| Tedarikçi borçları | `rapor.finans`, `maliyet.goruntule` |
+| Stok | `rapor.stok`; değer için ayrıca `maliyet.goruntule` |
+
+- **Ciro:** servisin kapandığı güne (`closed_at`) yazılır, ana rakam KDV hariçtir. Revizyon tutarı ilk kapanış gününde kalır. KDV dahil ciro, cari defterdeki geçerli servis borçlarına eşittir. Tek hesap yeri `RevenueFigures` sınıfıdır.
+- **Brüt kâr:** KDV hariç satış − parça çıkış maliyeti. Maliyeti kayıtlı olmayan (boş veya sıfır) parça ve dış hizmet kâra katılmaz, ayrı gösterilir.
+- **Borç yaşı:** servise bağlı tahsilat önce o servisi, kalanı en eski borcu kapatır. Yalnız raporda hesaplanır, deftere yazılmaz. Grupların toplamı cari bakiyesine eşittir.
+- **Dönem ve şube:** günler Türkiye saatine göredir, en çok 1 yıl seçilir. Sahip ve yönetici bütün şubeleri, diğerleri yalnız kendi şubelerini görür. Alacak ve borç raporları işletme genelidir.
+- **İndirme:** Excel bütün satırları, PDF en çok 1.000 satırı alır. Dosya sunucuda saklanmaz, her indirme günlüğe `report.exported` olarak yazılır. Excel'de metinler `StringCell` ile yazılır; "=" ile başlayan ad formül olarak çalışmaz.
+- **Yeni rapor:** `Report` arayüzünü uygulayan sınıf `ReportCatalog` listesine eklenir; ekran, Excel ve PDF kendiliğinden gelir.
+
+Bu sürüme geçerken `composer install`, `npm run build` ve `php artisan tenant:migrate --all` çalıştırılır (yalnız dizin ekler).

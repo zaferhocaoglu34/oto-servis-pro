@@ -27,7 +27,7 @@ class PanelMenu
                 ['label' => 'Randevular', 'route' => 'panel.appointments.index', 'active' => 'panel.appointments.*', 'permissions' => ['randevu.goruntule']],
                 ['label' => 'Stok', 'route' => 'panel.stock.products.index', 'active' => 'panel.stock.*', 'permissions' => ['stok.goruntule']],
                 ['label' => 'Cari ve kasa', 'route' => 'panel.accounting.index', 'active' => 'panel.accounting.*', 'permissions' => ['cari.goruntule']],
-                ['label' => 'Raporlar', 'route' => null, 'active' => null, 'permissions' => ['rapor.servis', 'rapor.finans', 'rapor.stok']],
+                ['label' => 'Raporlar', 'route' => 'panel.reports.index', 'active' => 'panel.reports.*', 'permissions' => ['rapor.servis', 'rapor.finans', 'rapor.stok']],
             ]],
             ['label' => 'Tanımlar', 'items' => [
                 ['label' => 'Araç markaları', 'route' => 'panel.brands.index', 'active' => 'panel.brands.*', 'permissions' => ['arac.yonet']],
