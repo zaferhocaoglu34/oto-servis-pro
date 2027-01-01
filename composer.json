@@ -15,6 +15,7 @@
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.5",
         "laravel/tinker": "^3.0",
+        "openspout/openspout": "^4.33",
         "pragmarx/google2fa": "^8.0",
         "spatie/laravel-permission": "^8.6"
     },

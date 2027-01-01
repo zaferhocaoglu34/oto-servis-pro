@@ -25,6 +25,7 @@ use App\Modules\Panel\Http\Controllers\ProfileController;
 use App\Modules\Panel\Http\Controllers\SearchController;
 use App\Modules\Provisioning\Http\Controllers\Public\InvitationController;
 use App\Modules\Provisioning\Http\Controllers\Public\RegistrationController;
+use App\Modules\Reporting\Http\Controllers\ReportController;
 use App\Modules\Service\Http\Controllers\LaborController;
 use App\Modules\Service\Http\Controllers\ServiceApprovalController;
 use App\Modules\Service\Http\Controllers\ServiceDocumentController;
@@ -275,6 +276,13 @@ Route::domain('{subdomain}.'.config('platform.domain'))
                     Route::get('/randevular/{appointment}/duzenle', [AppointmentController::class, 'edit'])->name('appointments.edit');
                     Route::put('/randevular/{appointment}', [AppointmentController::class, 'update'])->name('appointments.update');
                     Route::post('/randevular/{appointment}/durum', [AppointmentController::class, 'status'])->name('appointments.status');
+                });
+
+                // Raporlar (Aşama 10). Her raporun kendi izinleri denetleyicide ayrıca aranır.
+                Route::middleware('izin:rapor.servis|rapor.finans|rapor.stok')->group(function (): void {
+                    Route::get('/raporlar', [ReportController::class, 'index'])->name('reports.index');
+                    Route::get('/raporlar/{report}', [ReportController::class, 'show'])->name('reports.show');
+                    Route::get('/raporlar/{report}/indir/{format}', [ReportController::class, 'download'])->middleware('throttle:20,1')->name('reports.download');
                 });
 
                 Route::prefix('yonetim')->middleware('izin:personel.yonet')->group(function (): void {

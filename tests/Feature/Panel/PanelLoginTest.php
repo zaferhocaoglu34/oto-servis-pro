@@ -37,7 +37,8 @@ class PanelLoginTest extends TestCase
             ->assertOk()
             ->assertSee('Hoş geldiniz, Ayşe')
             ->assertSee('Personel')
-            ->assertSee('Yakında')
+            ->assertSee('Raporlar')
+            ->assertDontSee('Yakında')
             ->assertSee('Deneme süreniz');
 
         $this->assertTrue($this->inTenant($tenant, fn () => ActivityLog::query()->where('event', 'auth.login')->exists()));
